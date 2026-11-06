@@ -33,6 +33,11 @@ namespace RHI::WebGPU
         WGPUAdapter m_adapter = nullptr;
         WGPUDevice m_device = nullptr;
         IQueue m_queue;
+
+        // Zeroed buffer bound to buffer entries a bind group update left empty. Vulkan tolerates unwritten
+        // descriptors the shader never reads; WebGPU requires every entry.
+        WGPUBuffer m_placeholderBuffer = nullptr;
+        static constexpr uint64_t PlaceholderBufferSize = 64 * 1024;
     };
 
     void queueBeginAnnotation(IQueue* self, const char* name, uint32_t bgra);
@@ -72,9 +77,11 @@ namespace RHI::WebGPU
     uint64_t bufferGetDeviceAddress(IDevice* self, Buffer* buffer);
     DeviceMemoryPtr bufferMap(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
     void bufferUnmap(IDevice* self, Buffer* buffer);
+    void bufferFlush(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
     Image* createImage(IDevice* self, const ImageCreateInfo& createInfo);
-    Image* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo);
     void destroyImage(IDevice* self, Image* handle);
+    ImageView* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo);
+    void destroyImageView(IDevice* self, ImageView* handle);
     Sampler* createSampler(IDevice* self, const SamplerCreateInfo& createInfo);
     void destroySampler(IDevice* self, Sampler* handle);
     AccelerationStructure* createAccelerationStructure(IDevice* self, const AccelerationStructureCreateInfo& createInfo);

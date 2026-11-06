@@ -1,5 +1,7 @@
 #include "resources.h"
 
+#include "../shared.h"
+
 #include "device.h"
 
 #include <TL/Containers/InlineVector.hpp>
@@ -75,6 +77,7 @@ namespace RHI::WebGPU
         case ImageViewType::View2DArray: return WGPUTextureViewDimension_2DArray;
         case ImageViewType::View3D: return WGPUTextureViewDimension_3D;
         case ImageViewType::CubeMap: return WGPUTextureViewDimension_Cube;
+        case ImageViewType::CubeMapArray: return WGPUTextureViewDimension_CubeArray;
         default: return WGPUTextureViewDimension_Undefined;
         }
     }
@@ -334,7 +337,7 @@ namespace RHI::WebGPU
         return result;
     }
 
-    inline static WGPUTextureAspect ConvertImageAspect(TL::Flags<ImageAspect> aspects)
+    WGPUTextureAspect ConvertImageAspect(TL::Flags<ImageAspect> aspects)
     {
         if ((aspects & ImageAspect::Depth) && !(aspects & ImageAspect::Stencil)) return WGPUTextureAspect_DepthOnly;
         if ((aspects & ImageAspect::Stencil) && !(aspects & ImageAspect::Depth)) return WGPUTextureAspect_StencilOnly;
@@ -413,7 +416,11 @@ namespace RHI::WebGPU
                 entry.sampler.type = ConvertSamplerBindingType(binding.samplerType);
                 break;
             case BindingType::SampledImage:
-                entry.texture.sampleType = WGPUTextureSampleType_Float;
+                entry.texture.sampleType = binding.samplerType == SamplerBindingType::Comparison
+                                               ? WGPUTextureSampleType_Depth
+                                               : binding.samplerType == SamplerBindingType::NonFiltering
+                                               ? WGPUTextureSampleType_UnfilterableFloat
+                                               : WGPUTextureSampleType_Float;
                 entry.texture.viewDimension = ConvertImageViewType(binding.imageViewType);
                 break;
             case BindingType::UniformBuffer:
@@ -424,8 +431,10 @@ namespace RHI::WebGPU
                 break;
             case BindingType::StorageBuffer:
             case BindingType::StorageBufferDynamic:
-                entry.buffer.type = binding.access == Access::Read ? WGPUBufferBindingType_ReadOnlyStorage : WGPUBufferBindingType_Storage;
-                entry.buffer.hasDynamicOffset = binding.type == BindingType::StorageBufferDynamic ? WGPU_TRUE : WGPU_FALSE;
+            case BindingType::RWStorageBuffer:
+            case BindingType::RWStorageBufferDynamic:
+                entry.buffer.type = binding.type == BindingType::StorageBuffer || binding.type == BindingType::StorageBufferDynamic ? WGPUBufferBindingType_ReadOnlyStorage : WGPUBufferBindingType_Storage;
+                entry.buffer.hasDynamicOffset = binding.type == BindingType::StorageBufferDynamic || binding.type == BindingType::RWStorageBufferDynamic ? WGPU_TRUE : WGPU_FALSE;
                 entry.buffer.minBindingSize = binding.bufferStride;
                 break;
             default: TL_UNREACHABLE();
@@ -452,7 +461,7 @@ namespace RHI::WebGPU
     void IBindGroup::Init(IDevice* device, const BindGroupCreateInfo& createInfo)
     {
         layout = (IBindGroupLayout*)createInfo.layout;
-        label = createInfo.name;
+        label = createInfo.name ? createInfo.name : "";
         entries.resize(layout->bindings.size());
         for (uint32_t binding = 0; binding < entries.size(); ++binding)
         {
@@ -471,43 +480,70 @@ namespace RHI::WebGPU
 
     void IBindGroup::Shutdown(IDevice* device)
     {
-        wgpuBindGroupRelease(handle);
+        if (handle)
+            wgpuBindGroupRelease(handle);
         handle = nullptr;
         layout = nullptr;
-        label = nullptr;
+        label.clear();
         entries.clear();
     }
 
     void IBindGroup::Update(IDevice* device, const BindGroupUpdateInfo& updateInfo)
     {
-        for (auto update : updateInfo.buffers)
+        for (const BindGroupBufferUpdate& update : updateInfo.buffers)
         {
-            auto binding = update.buffers[0];
-            auto* buffer = (IBuffer*)binding.buffer;
+            auto* buffer = (IBuffer*)update.buffer.buffer;
             entries[update.dstBinding].buffer = buffer->handle;
-            entries[update.dstBinding].offset = binding.offset;
-            entries[update.dstBinding].size = binding.range == 0 ? WGPU_WHOLE_SIZE : binding.range;
+            entries[update.dstBinding].offset = update.buffer.offset;
+            entries[update.dstBinding].size = update.buffer.range == 0 ? WGPU_WHOLE_SIZE : update.buffer.range;
         }
 
-        for (auto update : updateInfo.images)
+        for (const BindGroupImageUpdate& update : updateInfo.images)
         {
-            auto* image = (IImage*)update.images[0];
-            entries[update.dstBinding].textureView = image->viewHandle;
+            auto* view = (IImageView*)update.image;
+            entries[update.dstBinding].textureView = view->handle;
         }
 
-        for (auto update : updateInfo.samplers)
+        for (const BindGroupSamplerUpdate& update : updateInfo.samplers)
         {
-            auto* sampler = (ISampler*)update.samplers[0];
+            auto* sampler = (ISampler*)update.sampler;
             entries[update.dstBinding].sampler = sampler->handle;
+        }
+
+        // WebGPU bind groups are immutable and must be complete at creation, unlike Vulkan
+        // descriptor sets, so rebuild on each update. Buffers left unset get the placeholder (the
+        // shader cannot be reading them yet); groups missing images or samplers wait until filled.
+        TL::InlineVector<WGPUBindGroupEntry, MaxBindingsPerGroup> resolved = entries;
+        for (WGPUBindGroupEntry& entry : resolved)
+        {
+            if (entry.buffer || entry.sampler || entry.textureView)
+                continue;
+            switch (layout->bindings[entry.binding].type)
+            {
+            case BindingType::UniformBuffer:
+            case BindingType::UniformBufferDynamic:
+            case BindingType::StorageBuffer:
+            case BindingType::StorageBufferDynamic:
+            case BindingType::RWStorageBuffer:
+            case BindingType::RWStorageBufferDynamic:
+                entry.buffer = device->m_placeholderBuffer;
+                entry.offset = 0;
+                entry.size = WGPU_WHOLE_SIZE;
+                break;
+            default:
+                return;
+            }
         }
 
         WGPUBindGroupDescriptor descriptor{
             .nextInChain = nullptr,
-            .label = MakeStringView(label),
+            .label = MakeStringView(label.c_str()),
             .layout = layout->handle,
-            .entryCount = entries.size(),
-            .entries = entries.data(),
+            .entryCount = resolved.size(),
+            .entries = resolved.data(),
         };
+        if (handle)
+            wgpuBindGroupRelease(handle);
         handle = wgpuDeviceCreateBindGroup(device->m_device, &descriptor);
     }
 
@@ -711,7 +747,7 @@ namespace RHI::WebGPU
                 .cullMode = ConvertCullMode(createInfo.rasterizationState.cullMode),
                 .unclippedDepth = WGPU_FALSE,
             },
-            .depthStencil = &depthStencil,
+            .depthStencil = depthFormat != Format::Unknown ? &depthStencil : nullptr,
             .multisample = WGPUMultisampleState{
                 .nextInChain = nullptr,
                 .count = ConvertSampleCount(createInfo.multisampleState.sampleCount),
@@ -800,18 +836,22 @@ namespace RHI::WebGPU
         WGPUBufferUsage usage = ConvertBufferUsage(createInfo.usageFlags);
         size = createInfo.byteSize;
         hostMapped = (bool)(createInfo.usageFlags & BufferUsage::HostMapped);
+        if (hostMapped)
+            usage |= WGPUBufferUsage_CopyDst; // host writes arrive through queue writes, see Map
         WGPUBufferDescriptor descriptor{
             .nextInChain = nullptr,
             .label = MakeStringView(createInfo.name),
             .usage = usage,
             .size = createInfo.byteSize,
-            .mappedAtCreation = hostMapped ? WGPU_TRUE : WGPU_FALSE,
+            .mappedAtCreation = WGPU_FALSE,
         };
         handle = wgpuDeviceCreateBuffer(device->m_device, &descriptor);
     }
 
     void IBuffer::Shutdown(IDevice* device)
     {
+        std::free(mappedData);
+        mappedData = nullptr;
         wgpuBufferDestroy(handle);
         wgpuBufferRelease(handle);
         handle = nullptr;
@@ -819,15 +859,35 @@ namespace RHI::WebGPU
         hostMapped = false;
     }
 
-    DeviceMemoryPtr IBuffer::Map(IDevice* device)
+    void* IBuffer::Map(IDevice* device, uint64_t offset, uint64_t mapSize)
     {
-        // wgpuBufferMapAsync;
-        return wgpuBufferGetMappedRange(handle, 0, size);
+        TL_ASSERT(hostMapped && !mappedData && "WebGPU buffers support one host mapping at a time");
+        mappedOffset = offset & ~uint64_t(3);
+        mappedSize   = std::min<uint64_t>((offset + mapSize + 3) & ~uint64_t(3), size) - mappedOffset;
+        mappedData   = (uint8_t*)std::calloc(1, mappedSize);
+        return mappedData + (offset - mappedOffset);
     }
 
     void IBuffer::Unmap(IDevice* device)
     {
-        wgpuBufferUnmap(handle);
+        if (!mappedData)
+            return;
+        Flush(device, mappedOffset, mappedSize);
+        std::free(mappedData);
+        mappedData = nullptr;
+        mappedOffset = mappedSize = 0;
+    }
+
+    void IBuffer::Flush(IDevice* device, uint64_t offset, uint64_t flushSize)
+    {
+        if (!mappedData || flushSize == 0)
+            return;
+        // Widen to whole words within the mapping; the extra bytes are the mapping's own contents.
+        uint64_t begin = std::max(offset & ~uint64_t(3), mappedOffset);
+        uint64_t end   = std::min((offset + flushSize + 3) & ~uint64_t(3), mappedOffset + mappedSize);
+        if (end <= begin)
+            return;
+        wgpuQueueWriteBuffer(device->m_queue.m_queue, handle, begin, mappedData + (begin - mappedOffset), end - begin);
     }
 
     void IImage::Init(IDevice* device, const ImageCreateInfo& createInfo)
@@ -853,23 +913,6 @@ namespace RHI::WebGPU
             .viewFormats = nullptr,
         };
         handle = wgpuDeviceCreateTexture(device->m_device, &descriptor);
-        WGPUTextureViewDescriptor viewDescriptor{
-            .nextInChain = nullptr,
-            .label = MakeStringView(createInfo.name),
-            .format = webGPUFormat,
-            .dimension = dimension == WGPUTextureDimension_1D
-                             ? WGPUTextureViewDimension_1D
-                         : dimension == WGPUTextureDimension_2D
-                             ? (createInfo.arrayCount == 1 ? WGPUTextureViewDimension_2D : WGPUTextureViewDimension_2DArray)
-                             : WGPUTextureViewDimension_3D,
-            .baseMipLevel = 0,
-            .mipLevelCount = createInfo.mipLevels,
-            .baseArrayLayer = 0,
-            .arrayLayerCount = dimension == WGPUTextureDimension_3D ? 1u : createInfo.arrayCount,
-            .aspect = WGPUTextureAspect_All,
-            .usage = usage,
-        };
-        viewHandle = wgpuTextureCreateView(handle, &viewDescriptor);
         ownsTexture = true;
         size = createInfo.size;
         format = createInfo.format;
@@ -888,11 +931,28 @@ namespace RHI::WebGPU
         };
     }
 
-    void IImage::Init(IDevice* device, const ImageViewCreateInfo& createInfo)
+    void IImage::Shutdown(IDevice* device)
     {
-        auto* source = (IImage*)createInfo.image;
-        Format viewFormat = createInfo.format == Format::Unknown ? source->format : createInfo.format;
-        WGPUTextureFormat webGPUFormat = ConvertFormat(viewFormat);
+        if (handle)
+        {
+            if (ownsTexture)
+                wgpuTextureDestroy(handle);
+            wgpuTextureRelease(handle);
+        }
+        handle = nullptr;
+        ownsTexture = false;
+        type = ImageType::None;
+        arrayCount = 1;
+    }
+
+    void IImageView::Init(IDevice* device, const ImageViewCreateInfo& createInfo)
+    {
+        image = (IImage*)createInfo.image;
+        format = createInfo.format == Format::Unknown ? image->format : createInfo.format;
+
+        subresource = ResolveSubresource(createInfo.subresource, image->subresources);
+
+        WGPUTextureFormat webGPUFormat = ConvertFormat(format);
         WGPUTextureViewDimension dimension = ConvertImageViewType(createInfo.viewType);
         WGPUTextureComponentSwizzleDescriptor swizzle{
             .chain = WGPUChainedStruct{
@@ -911,39 +971,25 @@ namespace RHI::WebGPU
             .label = MakeStringView(createInfo.name),
             .format = webGPUFormat,
             .dimension = dimension,
-            .baseMipLevel = createInfo.subresource.mipBase,
-            .mipLevelCount = createInfo.subresource.mipLevelCount == AllMipLevels
-                                 ? WGPU_MIP_LEVEL_COUNT_UNDEFINED
-                                 : createInfo.subresource.mipLevelCount,
-            .baseArrayLayer = createInfo.subresource.arrayBase,
-            .arrayLayerCount = createInfo.subresource.arrayCount == AllLayers
-                                   ? WGPU_ARRAY_LAYER_COUNT_UNDEFINED
-                                   : createInfo.subresource.arrayCount,
-            .aspect = ConvertImageAspect(createInfo.subresource.imageAspects),
+            .baseMipLevel = subresource.mipBase,
+            .mipLevelCount = subresource.mipLevelCount,
+            .baseArrayLayer = subresource.arrayBase,
+            .arrayLayerCount = subresource.arrayCount,
+            .aspect = ConvertImageAspect(subresource.imageAspects),
             .usage = WGPUTextureUsage_None,
         };
-        viewHandle = wgpuTextureCreateView(source->handle, &descriptor);
-        handle = source->handle;
-        wgpuTextureAddRef(handle);
-        ownsTexture = false;
-        size = source->size;
-        format = viewFormat;
-        type = source->type;
-        arrayCount = source->arrayCount;
-        subresources = createInfo.subresource;
+        handle = wgpuTextureCreateView(image->handle, &descriptor);
+        image->addRef();
     }
 
-    void IImage::Shutdown(IDevice* device)
+    void IImageView::Shutdown(IDevice* device)
     {
-        wgpuTextureViewRelease(viewHandle);
-        if (ownsTexture)
-            wgpuTextureDestroy(handle);
-        wgpuTextureRelease(handle);
-        viewHandle = nullptr;
+        if (handle)
+            wgpuTextureViewRelease(handle);
+        if (image)
+            image->release();
         handle = nullptr;
-        ownsTexture = false;
-        type = ImageType::None;
-        arrayCount = 1;
+        image = nullptr;
     }
 
     void ISampler::Init(IDevice* device, const SamplerCreateInfo& createInfo)
@@ -1012,6 +1058,10 @@ namespace RHI::WebGPU
 
     void ISwapchain::Shutdown(IDevice* device)
     {
+        // The swapchain view holds no ref on `image`, so release its handle directly instead of view.Shutdown().
+        if (view.handle)
+            wgpuTextureViewRelease(view.handle);
+        view.handle = nullptr;
         image.Shutdown(device);
         surfaceTexture = WGPUSurfaceTexture{
             .nextInChain = nullptr,
@@ -1030,8 +1080,12 @@ namespace RHI::WebGPU
 
     SwapchainAcquireResult ISwapchain::AcquireSwapchainImage()
     {
-        if (image.viewHandle)
+        if (view.handle)
+        {
+            wgpuTextureViewRelease(view.handle);
+            view.handle = nullptr;
             image.Shutdown(nullptr);
+        }
         surfaceTexture = WGPUSurfaceTexture{
             .nextInChain = nullptr,
             .texture = nullptr,
@@ -1045,9 +1099,12 @@ namespace RHI::WebGPU
         image.type = ImageType::Image2D;
         image.arrayCount = 1;
         image.subresources = ImageSubresourceRange{ImageAspect::Color, 0, 1, 0, 1};
-        image.viewHandle = wgpuTextureCreateView(image.handle, nullptr);
+        view.handle = wgpuTextureCreateView(image.handle, nullptr);
+        view.format = image.format;
+        view.subresource = image.subresources;
         return SwapchainAcquireResult{
             .image = &image,
+            .view = &view,
             .fence = nullptr,
         };
     }

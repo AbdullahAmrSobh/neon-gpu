@@ -7,11 +7,14 @@
 #include <webgpu/webgpu.h>
 
 #include <TL/Containers/InlineVector.hpp>
+#include <TL/Containers/String.hpp>
 
 #include <atomic>
 
 namespace RHI::WebGPU
 {
+    WGPUTextureAspect ConvertImageAspect(TL::Flags<ImageAspect> aspects);
+
     struct IDevice;
 
     struct IFence : Fence
@@ -46,7 +49,7 @@ namespace RHI::WebGPU
         WGPUBindGroup handle = nullptr;
         IBindGroupLayout* layout = nullptr;
         TL::InlineVector<WGPUBindGroupEntry, MaxBindingsPerGroup> entries;
-        const char* label = nullptr;
+        TL::String label; // owned: Update() recreates the group long after the create info is gone
     };
 
     struct IShaderModule : ShaderModule
@@ -116,12 +119,19 @@ namespace RHI::WebGPU
 
         void Init(IDevice* device, const BufferCreateInfo& createInfo);
         void Shutdown(IDevice* device);
-        void* Map(IDevice* device);
+        void* Map(IDevice* device, uint64_t offset, uint64_t size);
         void Unmap(IDevice* device);
+        void Flush(IDevice* device, uint64_t offset, uint64_t size);
 
         WGPUBuffer handle = nullptr;
         size_t size = 0;
         bool hostMapped = false;
+
+        // WebGPU cannot map a buffer the GPU uses, so a mapping is a CPU block covering the mapped range (widened to
+        // whole words, as queue writes require) that Flush/Unmap upload. One mapping at a time.
+        uint8_t* mappedData = nullptr;
+        uint64_t mappedOffset = 0;
+        uint64_t mappedSize = 0;
     };
 
     struct IImage : Image
@@ -129,17 +139,28 @@ namespace RHI::WebGPU
         using Image::Image;
 
         void Init(IDevice* device, const ImageCreateInfo& createInfo);
-        void Init(IDevice* device, const ImageViewCreateInfo& createInfo);
         void Shutdown(IDevice* device);
 
         WGPUTexture handle = nullptr;
-        WGPUTextureView viewHandle = nullptr;
-        bool ownsTexture = false;
+        bool ownsTexture = false; // False for the swapchain's surface texture, which is only released.
         ImageSize3D size = {};
         Format format = Format::Unknown;
         ImageType type = ImageType::None;
         uint32_t arrayCount = 1;
         ImageSubresourceRange subresources = {};
+    };
+
+    struct IImageView : ImageView
+    {
+        using ImageView::ImageView;
+
+        void Init(IDevice* device, const ImageViewCreateInfo& createInfo);
+        void Shutdown(IDevice* device);
+
+        WGPUTextureView handle = nullptr;
+        IImage* image = nullptr; // Only dereferenced to release the ref taken in Init.
+        Format format = Format::Unknown;
+        ImageSubresourceRange subresource = {};
     };
 
     struct ISampler : Sampler
@@ -184,6 +205,7 @@ namespace RHI::WebGPU
         WGPUSurface surface = nullptr;
         WGPUSurfaceTexture surfaceTexture = {};
         IImage image;
+        IImageView view;
         SwapchainConfigureInfo configuration = {};
     };
 } // namespace RHI::WebGPU

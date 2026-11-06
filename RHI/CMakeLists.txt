@@ -40,9 +40,9 @@ set(RHI_BACKEND_D3D12_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/resources.h
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/command-list.h
     # Sources
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/device-stubs.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/resources-stubs.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/command-list-stubs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/device.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/resources.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/command-list.cpp
 )
 set(RHI_BACKEND_D3D12_LIBRARIES
     D3D12MemoryAllocator
@@ -80,7 +80,7 @@ target_include_directories(RHI
 
 include(GenerateExportHeader)
 generate_export_header(RHI
-    EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/Include/RHI/Export.hpp
+    EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/Export/RHI/Export.hpp
     EXPORT_MACRO_NAME RHI_EXPORT
     CUSTOM_CONTENT_FROM_VARIABLE pragma_suppress_c4251
 )

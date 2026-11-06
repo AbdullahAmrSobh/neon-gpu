@@ -114,14 +114,14 @@ namespace RHI::Vulkan
     {
         BackendType m_backend;
         DeviceLimits m_limits;
-        DeviceFeatures m_features;
+        DeviceFeatures m_features = {};
 
         VkInstance               m_instance                          = VK_NULL_HANDLE;
         VkDebugUtilsMessengerEXT m_debugUtilsMessenger               = VK_NULL_HANDLE;
         VkPhysicalDevice         m_physicalDevice                    = VK_NULL_HANDLE;
         VkDevice                 m_device                            = VK_NULL_HANDLE;
         VmaAllocator             m_deviceAllocator                   = VK_NULL_HANDLE;
-        IQueue                   m_queue[(uint32_t)QueueType::Count] = {};
+        IQueue                   m_queue[uint32_t(QueueType::Transfer) + 1] = {};
         BindGroupAllocator       m_bindGroupAllocator;
         DeleteQueue              m_destroyQueue;
 
@@ -177,9 +177,11 @@ namespace RHI::Vulkan
     uint64_t bufferGetDeviceAddress(IDevice* self, Buffer* buffer);
     DeviceMemoryPtr bufferMap(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
     void bufferUnmap(IDevice* self, Buffer* buffer);
+    void bufferFlush(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
     Image* createImage(IDevice* self, const ImageCreateInfo& createInfo);
-    Image* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo);
     void destroyImage(IDevice* self, Image* handle);
+    ImageView* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo);
+    void destroyImageView(IDevice* self, ImageView* handle);
     Sampler* createSampler(IDevice* self, const SamplerCreateInfo& createInfo);
     void destroySampler(IDevice* self, Sampler* handle);
     AccelerationStructure* createAccelerationStructure(IDevice* self, const AccelerationStructureCreateInfo& createInfo);

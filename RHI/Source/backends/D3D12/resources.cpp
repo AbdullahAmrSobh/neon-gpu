@@ -55,9 +55,11 @@ namespace RHI::D3D12
 
     void IImage::Init(IDevice*, const ImageCreateInfo&) {}
 
-    void IImage::Init(IDevice*, const ImageViewCreateInfo&) {}
-
     void IImage::Shutdown(IDevice*) {}
+
+    void IImageView::Init(IDevice*, const ImageViewCreateInfo&) {}
+
+    void IImageView::Shutdown(IDevice*) {}
 
     void ISampler::Init(IDevice*, const SamplerCreateInfo&) {}
 

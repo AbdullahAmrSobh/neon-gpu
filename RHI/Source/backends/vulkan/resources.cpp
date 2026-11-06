@@ -1,4 +1,6 @@
 #include "resources.h"
+
+#include "../shared.h"
 #include "common.h"
 #include "device.h"
 
@@ -179,6 +181,7 @@ namespace RHI::Vulkan
         case ImageViewType::View2DArray: return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
         case ImageViewType::View3D: return VK_IMAGE_VIEW_TYPE_3D;
         case ImageViewType::CubeMap: return VK_IMAGE_VIEW_TYPE_CUBE;
+        case ImageViewType::CubeMapArray: return VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
         case ImageViewType::None: return VK_IMAGE_VIEW_TYPE_MAX_ENUM;
         }
         TL_UNREACHABLE();
@@ -224,10 +227,23 @@ namespace RHI::Vulkan
         return VkImageSubresourceRange{
             .aspectMask = ConvertImageAspect(subresource.imageAspects, format),
             .baseMipLevel = subresource.mipBase,
-            .levelCount = subresource.mipLevelCount,
+            .levelCount = subresource.mipLevelCount == AllMipLevels ? VK_REMAINING_MIP_LEVELS : subresource.mipLevelCount,
             .baseArrayLayer = subresource.arrayBase,
-            .layerCount = subresource.arrayCount,
+            .layerCount = subresource.arrayCount == AllLayers ? VK_REMAINING_ARRAY_LAYERS : subresource.arrayCount,
         };
+    }
+
+    inline static ImageViewType GetDefaultImageViewType(ImageType imageType, uint32_t layerCount)
+    {
+        switch (imageType)
+        {
+        case ImageType::Image1D: return layerCount == 1 ? ImageViewType::View1D : ImageViewType::View1DArray;
+        case ImageType::Image2D: return layerCount == 1 ? ImageViewType::View2D : ImageViewType::View2DArray;
+        case ImageType::Image3D: return ImageViewType::View3D;
+        case ImageType::None: break;
+        }
+        TL_UNREACHABLE();
+        return ImageViewType::None;
     }
 
     inline static VkComponentMapping ConvertComponentMapping(ComponentMapping componentMapping)
@@ -646,110 +662,10 @@ namespace RHI::Vulkan
 
     void IBindGroup::Update(IDevice* device, const BindGroupUpdateInfo& updateInfo)
     {
-        // Descriptors are written in fixed-size batches out of stack storage, one vkUpdateDescriptorSets per batch.
-        for (const BindGroupBuffersUpdateInfo& update : updateInfo.buffers)
+        ForEachDescriptorWrite(bindGroupLayout, descriptorSet, updateInfo, [&](TL::Span<const VkWriteDescriptorSet> writes)
         {
-            const VkDescriptorType descriptorType = ConvertDescriptorType(bindGroupLayout->GetBinding(update.dstBinding).type);
-            for (size_t first = 0; first < update.buffers.size(); first += Limits::DescriptorBatch)
-            {
-                const size_t           count = (std::min)(Limits::DescriptorBatch, update.buffers.size() - first);
-                VkDescriptorBufferInfo infos[Limits::DescriptorBatch];
-                for (size_t i = 0; i < count; ++i)
-                {
-                    const BufferBindingInfo& binding = update.buffers[first + i];
-                    const auto*              buffer  = static_cast<const IBuffer*>(binding.buffer);
-                    infos[i] = {
-                        .buffer = buffer->handle,
-                        .offset = binding.offset,
-                        .range  = binding.range == RemainingSize ? VK_WHOLE_SIZE : binding.range,
-                    };
-                }
-                const VkWriteDescriptorSet write{
-                    .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .dstSet          = descriptorSet,
-                    .dstBinding      = update.dstBinding,
-                    .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                    .descriptorCount = static_cast<uint32_t>(count),
-                    .descriptorType  = descriptorType,
-                    .pBufferInfo     = infos,
-                };
-                vkUpdateDescriptorSets(device->m_device, 1, &write, 0, nullptr);
-            }
-        }
-
-        for (const BindGroupImagesUpdateInfo& update : updateInfo.images)
-        {
-            const bool storage = bindGroupLayout->GetBinding(update.dstBinding).type == BindingType::StorageImage;
-            for (size_t first = 0; first < update.images.size(); first += Limits::DescriptorBatch)
-            {
-                const size_t          count = (std::min)(Limits::DescriptorBatch, update.images.size() - first);
-                VkDescriptorImageInfo infos[Limits::DescriptorBatch];
-                for (size_t i = 0; i < count; ++i)
-                {
-                    const auto* image = static_cast<const IImage*>(update.images[first + i]);
-                    infos[i] = {
-                        .sampler     = VK_NULL_HANDLE,
-                        .imageView   = image->viewHandle,
-                        .imageLayout = storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    };
-                }
-                const VkWriteDescriptorSet write{
-                    .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .dstSet          = descriptorSet,
-                    .dstBinding      = update.dstBinding,
-                    .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                    .descriptorCount = static_cast<uint32_t>(count),
-                    .descriptorType  = storage ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-                    .pImageInfo      = infos,
-                };
-                vkUpdateDescriptorSets(device->m_device, 1, &write, 0, nullptr);
-            }
-        }
-
-        for (const BindGroupSamplersUpdateInfo& update : updateInfo.samplers)
-        {
-            for (size_t first = 0; first < update.samplers.size(); first += Limits::DescriptorBatch)
-            {
-                const size_t          count = (std::min)(Limits::DescriptorBatch, update.samplers.size() - first);
-                VkDescriptorImageInfo infos[Limits::DescriptorBatch];
-                for (size_t i = 0; i < count; ++i)
-                {
-                    const auto* sampler = static_cast<const ISampler*>(update.samplers[first + i]);
-                    infos[i]            = {.sampler = sampler->handle};
-                }
-                const VkWriteDescriptorSet write{
-                    .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .dstSet          = descriptorSet,
-                    .dstBinding      = update.dstBinding,
-                    .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                    .descriptorCount = static_cast<uint32_t>(count),
-                    .descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER,
-                    .pImageInfo      = infos,
-                };
-                vkUpdateDescriptorSets(device->m_device, 1, &write, 0, nullptr);
-            }
-        }
-
-        for (const BindGroupAccelerationStructureBindingInfo& update : updateInfo.accelerationStructures)
-        {
-            const VkAccelerationStructureKHR handle = static_cast<const IAccelerationStructure*>(update.accelerationStructure)->handle;
-
-            const VkWriteDescriptorSetAccelerationStructureKHR accelerationInfo{
-                .sType                      = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-                .accelerationStructureCount = 1,
-                .pAccelerationStructures    = &handle,
-            };
-            const VkWriteDescriptorSet write{
-                .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .pNext           = &accelerationInfo,
-                .dstSet          = descriptorSet,
-                .dstBinding      = update.dstBinding,
-                .dstArrayElement = update.dstArrayElement,
-                .descriptorCount = 1,
-                .descriptorType  = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-            };
-            vkUpdateDescriptorSets(device->m_device, 1, &write, 0, nullptr);
-        }
+            vkUpdateDescriptorSets(device->m_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        });
     }
 
     ////////////////////////////////////////////////////////////////////////
@@ -1365,6 +1281,7 @@ namespace RHI::Vulkan
 
     void IBuffer::Unmap(IDevice* device)
     {
+        vmaFlushAllocation(device->m_deviceAllocator, allocation, 0, VK_WHOLE_SIZE);
         vmaUnmapMemory(device->m_deviceAllocator, allocation);
     }
 
@@ -1374,9 +1291,16 @@ namespace RHI::Vulkan
 
     ResultCode IImage::Init(IDevice* device, const ImageCreateInfo& createInfo)
     {
+        this->type = createInfo.type;
         this->format = createInfo.format;
 
         VulkanResult result;
+
+        // Lets CreateImageView make CubeMap / CubeMapArray views of square layer-6+ images.
+        const bool cubeCompatible = createInfo.type == ImageType::Image2D &&
+                                    createInfo.arrayCount >= 6 &&
+                                    createInfo.size.width == createInfo.size.height &&
+                                    createInfo.sampleCount == SampleCount::Samples1;
 
         VmaAllocationCreateInfo allocationInfo{
             .flags = 0,
@@ -1391,7 +1315,7 @@ namespace RHI::Vulkan
         VkImageCreateInfo imageCI{
             .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
             .pNext = nullptr,
-            .flags = 0,
+            .flags = cubeCompatible ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0u,
             .imageType = ConvertImageType(createInfo.type),
             .format = ConvertFormat(createInfo.format),
             .extent = ConvertExtent3D(createInfo.size),
@@ -1425,42 +1349,6 @@ namespace RHI::Vulkan
         if (formatInfo.hasStencil) aspects |= ImageAspect::Stencil;
         if (formatInfo.hasRed || formatInfo.hasGreen || formatInfo.hasBlue || formatInfo.hasAlpha) aspects |= ImageAspect::Color;
 
-        VkImageViewCreateInfo imageViewCI{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .pNext = nullptr,
-            .flags = 0,
-            .image = handle,
-            .viewType = VK_IMAGE_VIEW_TYPE_1D,
-            .format = imageCI.format,
-            .components = {
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-            },
-            .subresourceRange = {
-                .aspectMask = ConvertImageAspect(aspects, createInfo.format),
-                .baseMipLevel = 0,
-                .levelCount = VK_REMAINING_MIP_LEVELS,
-                .baseArrayLayer = 0,
-                .layerCount = VK_REMAINING_ARRAY_LAYERS,
-            },
-        };
-
-        switch (imageCI.imageType)
-        {
-        case VK_IMAGE_TYPE_1D: imageViewCI.viewType = imageCI.arrayLayers == 1 ? VK_IMAGE_VIEW_TYPE_1D : VK_IMAGE_VIEW_TYPE_1D_ARRAY; break;
-        case VK_IMAGE_TYPE_2D: imageViewCI.viewType = imageCI.arrayLayers == 1 ? VK_IMAGE_VIEW_TYPE_2D : VK_IMAGE_VIEW_TYPE_2D_ARRAY; break;
-        case VK_IMAGE_TYPE_3D: imageViewCI.viewType = VK_IMAGE_VIEW_TYPE_3D; break;
-        default: TL_UNREACHABLE(); break;
-        }
-
-        result = vkCreateImageView(device->m_device, &imageViewCI, nullptr, &viewHandle);
-        TL_ASSERT(result, "vkCreateImageView failed with error: {}", result.AsString());
-
-        if (result == VK_SUCCESS && !getName().empty())
-            device->SetDebugName(VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)viewHandle, getName());
-
         this->size = createInfo.size;
         this->format = createInfo.format;
         this->subresources = {
@@ -1474,15 +1362,10 @@ namespace RHI::Vulkan
         return result;
     }
 
-    ResultCode IImage::Init(IDevice* device, const ImageViewCreateInfo& createInfo)
-    {
-        TL_UNREACHABLE_MSG("TODO: Implement!");
-        return ResultCode::ErrorUnknown;
-    }
-
     ResultCode IImage::Init(IDevice* device, VkImage image, const VkSwapchainCreateInfoKHR& swapchainCI)
     {
         this->handle = image;
+        this->type = ImageType::Image2D;
         this->size = {swapchainCI.imageExtent.width, swapchainCI.imageExtent.height, 1};
         this->format = ConvertFormat(swapchainCI.imageFormat);
         this->subresources = {ImageAspect::Color, 0, 1, 0, 1};
@@ -1494,14 +1377,62 @@ namespace RHI::Vulkan
     {
         auto frame = (device->getQueue(QueueType::Graphics))->m_lastSubmitValue.load();
 
-        if (viewHandle)
-            device->m_destroyQueue.Push(frame, viewHandle);
-
         if (handle)
             device->m_destroyQueue.Push(frame, handle);
 
         if (allocation)
             device->m_destroyQueue.Push(frame, allocation);
+    }
+
+    ////////////////////////////////////////////////////////////////////////
+    // IImageView
+    ////////////////////////////////////////////////////////////////////////
+
+    ResultCode IImageView::Init(IDevice* device, const ImageViewCreateInfo& createInfo)
+    {
+        image = (IImage*)createInfo.image;
+        TL_ASSERT(image && "ImageViewCreateInfo::image is null");
+
+        format = createInfo.format == Format::Unknown ? image->format : createInfo.format;
+
+        // Barriers and attachments read the real counts back.
+        subresource = ResolveSubresource(createInfo.subresource, image->subresources);
+
+        const ImageViewType viewType = createInfo.viewType == ImageViewType::None
+                                           ? GetDefaultImageViewType(image->type, subresource.arrayCount)
+                                           : createInfo.viewType;
+
+        VkImageViewCreateInfo imageViewCI{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .pNext = nullptr,
+            .flags = 0,
+            .image = image->handle,
+            .viewType = ConvertImageViewType(viewType),
+            .format = ConvertFormat(format),
+            .components = ConvertComponentMapping(createInfo.components),
+            .subresourceRange = ConvertSubresourceRange(subresource, format),
+        };
+        VulkanResult result = vkCreateImageView(device->m_device, &imageViewCI, nullptr, &handle);
+        TL_ASSERT(result.IsSuccess() && "vkCreateImageView failed");
+        if (!result)
+            return result;
+
+        if (!getName().empty())
+            device->SetDebugName(VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)handle, getName());
+
+        image->addRef();
+        return result;
+    }
+
+    void IImageView::Shutdown(IDevice* device)
+    {
+        auto frame = (device->getQueue(QueueType::Graphics))->m_lastSubmitValue.load();
+
+        if (handle)
+            device->m_destroyQueue.Push(frame, handle);
+
+        if (image)
+            image->release();
     }
 
     ////////////////////////////////////////////////////////////////////////
@@ -1719,6 +1650,9 @@ namespace RHI::Vulkan
         }
 
         m_imageHandle = TL::construct<IImage>();
+        // Not created through CreateImageView: it holds no ref on m_imageHandle and is retargeted on every acquire.
+        m_viewHandle = TL::construct<IImageView>();
+        m_viewHandle->image = m_imageHandle;
 
         for (uint32_t i = 0; i < MaxImageCount; ++i)
         {
@@ -1783,6 +1717,7 @@ namespace RHI::Vulkan
             m_images[i] = VK_NULL_HANDLE;
         }
 
+        TL::free(m_viewHandle);
         TL::free(m_imageHandle);
     }
 
@@ -2027,7 +1962,7 @@ namespace RHI::Vulkan
             if (!result.IsSwapchainSuccess())
                 return {};
         }
-        return {m_imageHandle, &m_acquireFences[m_currentAcquireIndex]};
+        return {m_imageHandle, m_viewHandle, &m_acquireFences[m_currentAcquireIndex]};
     }
 
     VkResult ISwapchain::AcquireNextImage(IDevice* device)
@@ -2053,9 +1988,16 @@ namespace RHI::Vulkan
             if (auto image = (IImage*)(m_imageHandle))
             {
                 image->handle = m_images[m_imageIndex];
-                image->viewHandle = m_imageViews[m_imageIndex];
+                image->type = ImageType::Image2D;
                 image->format = m_configuration.format;
                 image->size = {width, height};
+                image->subresources = {ImageAspect::Color, 0, 1, 0, 1};
+            }
+            if (auto view = (IImageView*)(m_viewHandle))
+            {
+                view->handle = m_imageViews[m_imageIndex];
+                view->format = m_configuration.format;
+                view->subresource = {ImageAspect::Color, 0, 1, 0, 1};
             }
         };
 

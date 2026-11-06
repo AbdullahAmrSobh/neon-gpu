@@ -152,6 +152,10 @@ namespace RHI::Vulkan
 
     VkResult IQueue::Init(IDevice* device, const char* debugName, uint32_t familyIndex, uint32_t queueIndex, VkQueueFlags queueFlags, uint32_t timestampValidBits)
     {
+        ZoneScoped;
+        if (debugName)
+            ZoneText(debugName, std::strlen(debugName));
+
         m_device = device;
         m_familyIndex = familyIndex;
         m_lastSubmitValue.store(0, std::memory_order_relaxed);
@@ -210,7 +214,10 @@ namespace RHI::Vulkan
             return result;
         }
 
-        m_tracyContext = TracyVkContext(device->m_instance, device->m_physicalDevice, device->m_device, m_queue, tracyCommandBuffer, vkGetInstanceProcAddr, vkGetDeviceProcAddr);
+        {
+            ZoneScopedN("TracyVkContext");
+            m_tracyContext = TracyVkContext(device->m_instance, device->m_physicalDevice, device->m_device, m_queue, tracyCommandBuffer, vkGetInstanceProcAddr, vkGetDeviceProcAddr);
+        }
         if (debugName)
             TracyVkContextName(static_cast<TracyVkCtx>(m_tracyContext), debugName, static_cast<uint16_t>(std::strlen(debugName)));
         vkFreeCommandBuffers(device->m_device, tracyCommandPool, 1, &tracyCommandBuffer);
@@ -221,6 +228,7 @@ namespace RHI::Vulkan
 
     void IQueue::Shutdown()
     {
+        ZoneScoped;
         vkQueueWaitIdle(m_queue);
 #if defined(TRACY_ENABLE)
         if (m_tracyContext)
@@ -388,11 +396,16 @@ namespace RHI::Vulkan
 
     ResultCode IDevice::Init(const ApplicationInfo& appInfo)
     {
+        ZoneScoped;
+
         m_backend = BackendType::Vulkan1_3;
 
         VulkanResult result;
 
-        VK_CHECK(volkInitialize());
+        {
+            ZoneScopedN("volkInitialize");
+            VK_CHECK(volkInitialize());
+        }
 
         constexpr bool EnableAsyncQueues = true;
 
@@ -438,10 +451,16 @@ namespace RHI::Vulkan
             .ppEnabledExtensionNames = requiredInstanceExtensions.empty() ? nullptr : requiredInstanceExtensions.data(),
         };
 
-        result = vkCreateInstance(&instanceCI, nullptr, &m_instance);
+        {
+            ZoneScopedN("vkCreateInstance");
+            result = vkCreateInstance(&instanceCI, nullptr, &m_instance);
+        }
         VkResultTry(result);
 
-        volkLoadInstanceOnly(m_instance);
+        {
+            ZoneScopedN("volkLoadInstanceOnly");
+            volkLoadInstanceOnly(m_instance);
+        }
 
         // Select the physical device
 
@@ -484,6 +503,7 @@ namespace RHI::Vulkan
         }
 
         {
+            ZoneScopedN("Select physical device");
             uint32_t physicalDeviceCount;
             VK_CHECK(vkEnumeratePhysicalDevices(m_instance, &physicalDeviceCount, nullptr));
             TL_ASSERT(physicalDeviceCount <= Limits::PhysicalDevices, "Too many Vulkan physical devices");
@@ -765,7 +785,7 @@ namespace RHI::Vulkan
             .features = {
                 .robustBufferAccess = enableRobustness ? VK_TRUE : VK_FALSE,
                 .fullDrawIndexUint32 = VK_FALSE,
-                .imageCubeArray = VK_FALSE,
+                .imageCubeArray = VK_TRUE,
                 .independentBlend = VK_TRUE,
                 .geometryShader = VK_FALSE,
                 .tessellationShader = VK_FALSE,
@@ -833,10 +853,16 @@ namespace RHI::Vulkan
             .pEnabledFeatures = nullptr,
         };
 
-        result = vkCreateDevice(m_physicalDevice, &deviceCI, nullptr, &m_device);
+        {
+            ZoneScopedN("vkCreateDevice");
+            result = vkCreateDevice(m_physicalDevice, &deviceCI, nullptr, &m_device);
+        }
         VkResultTry(result);
 
-        volkLoadDevice(m_device);
+        {
+            ZoneScopedN("volkLoadDevice");
+            volkLoadDevice(m_device);
+        }
 
         VmaVulkanFunctions vulkanFunctions{
             .vkGetInstanceProcAddr = vkGetInstanceProcAddr,
@@ -884,7 +910,10 @@ namespace RHI::Vulkan
             .instance = m_instance,
             .vulkanApiVersion = VK_API_VERSION_1_3,
         };
-        result = vmaCreateAllocator(&vmaCI, &m_deviceAllocator);
+        {
+            ZoneScopedN("vmaCreateAllocator");
+            result = vmaCreateAllocator(&vmaCI, &m_deviceAllocator);
+        }
         VkResultTry(result);
 
         VkPhysicalDeviceRayTracingPipelinePropertiesKHR rayTracingPipelineProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR, .pNext = nullptr};
@@ -908,6 +937,11 @@ namespace RHI::Vulkan
         m_limits.rayTracingShaderGroupHandleSize = rayTracingPipelineProperties.shaderGroupHandleSize;
         m_limits.rayTracingShaderGroupHandleAlignment = rayTracingPipelineProperties.shaderGroupHandleAlignment;
         m_limits.rayTracingShaderGroupBaseAlignment = rayTracingPipelineProperties.shaderGroupBaseAlignment;
+
+        m_features.hasRaytracing     = enableRayTracing;
+        m_features.hasMeshShaders    = enableMeshShaders;
+        m_features.hasPushBindGroups = enablePushDescriptors;
+        m_features.hasStorageImages  = true;
         result = m_queue[(uint32_t)QueueType::Graphics].Init(this, "Graphics", graphicsQueueFamilyIndex, 0, queueFamilyProperties[graphicsQueueFamilyIndex].queueFlags, queueFamilyProperties[graphicsQueueFamilyIndex].timestampValidBits);
         VkResultTry(result);
 
@@ -923,7 +957,10 @@ namespace RHI::Vulkan
             VkResultTry(result);
         }
 
-        result = m_bindGroupAllocator.Init(this);
+        {
+            ZoneScopedN("BindGroupAllocator::Init");
+            result = m_bindGroupAllocator.Init(this);
+        }
         VkResultTry(result);
         return result;
     }
@@ -935,6 +972,9 @@ namespace RHI::Vulkan
 
     void IDevice::Shutdown()
     {
+        ZoneScoped;
+        // Presents aren't tracked by the submission timeline, so the queue must drain before the flush.
+        vkDeviceWaitIdle(m_device);
         m_destroyQueue.shutdown(this);
         m_bindGroupAllocator.Shutdown();
 
@@ -942,13 +982,22 @@ namespace RHI::Vulkan
         m_queue[(int)QueueType::Compute].Shutdown();
         m_queue[(int)QueueType::Graphics].Shutdown();
 
-        vmaDestroyAllocator(m_deviceAllocator);
-        vkDestroyDevice(m_device, nullptr);
+        {
+            ZoneScopedN("vmaDestroyAllocator");
+            vmaDestroyAllocator(m_deviceAllocator);
+        }
+        {
+            ZoneScopedN("vkDestroyDevice");
+            vkDestroyDevice(m_device, nullptr);
+        }
         if (m_debugUtilsMessenger != VK_NULL_HANDLE)
         {
             vkDestroyDebugUtilsMessengerEXT(m_instance, m_debugUtilsMessenger, nullptr);
         }
-        vkDestroyInstance(m_instance, nullptr);
+        {
+            ZoneScopedN("vkDestroyInstance");
+            vkDestroyInstance(m_instance, nullptr);
+        }
     }
 
     void IDevice::SetDebugName(VkObjectType type, uint64_t handle, TL::StringView name) const
@@ -1050,8 +1099,8 @@ namespace RHI::Vulkan
             }
         case NativeHandleType::ImageView:
             {
-                auto resource = (IImage*)_resource;
-                return (uint64_t)resource->viewHandle;
+                auto resource = (IImageView*)_resource;
+                return (uint64_t)resource->handle;
             }
         case NativeHandleType::Sampler:
             {
@@ -1211,19 +1260,32 @@ namespace RHI::Vulkan
         buffer->Unmap(self);
     }
 
-    Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
+    void bufferFlush(IDevice* self, Buffer* _buffer, uint64_t offset, uint64_t sizeBytes)
     {
-        return createImpl<IImage>(self, createInfo.name, createInfo);
+        // HostMapped only requires HOST_VISIBLE; VMA skips the flush when the memory turns out coherent.
+        IBuffer* buffer = (IBuffer*)_buffer;
+        vmaFlushAllocation(self->m_deviceAllocator, buffer->allocation, offset, sizeBytes == 0 ? VK_WHOLE_SIZE : sizeBytes);
     }
 
-    Image* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
+    Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
     {
         return createImpl<IImage>(self, createInfo.name, createInfo);
     }
 
     void destroyImage(IDevice* self, Image* resource)
     {
+        TL_ASSERT(resource->getRefCount() == 1 && "Image destroyed while image views still reference it");
         destroyImpl<IImage>(self, (IImage*)resource);
+    }
+
+    ImageView* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
+    {
+        return createImpl<IImageView>(self, createInfo.name, createInfo);
+    }
+
+    void destroyImageView(IDevice* self, ImageView* resource)
+    {
+        destroyImpl<IImageView>(self, (IImageView*)resource);
     }
 
     Sampler* createSampler(IDevice* self, const SamplerCreateInfo& createInfo)
@@ -1269,7 +1331,11 @@ namespace RHI::Vulkan
     CommandPool* createCommandPool(IDevice* self, const CommandPoolCreateInfo& createInfo)
     {
         auto pool = TL::constructFrom<ICommandPool>(TL::Context::getDefaultAllocator());
-        pool->Init(self, createInfo);
+        if (IsError(pool->Init(self, createInfo)))
+        {
+            TL::destructFrom(TL::Context::getDefaultAllocator(), pool);
+            return nullptr;
+        }
         return pool;
     }
 

@@ -13,7 +13,11 @@
 #include <TL/Containers/InlineVector.hpp>
 #include <TL/Utils.hpp>
 
+#include "common.h"
+
 #include <vk_mem_alloc.h>
+
+#include <algorithm>
 
 namespace RHI::Vulkan
 {
@@ -51,16 +55,19 @@ namespace RHI::Vulkan
         case BindingType::None: break;
         case BindingType::Sampler: return VK_DESCRIPTOR_TYPE_SAMPLER;
         case BindingType::SampledImage: return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        case BindingType::StorageImage: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        case BindingType::StorageImage:
+        case BindingType::RWStorageImage: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         case BindingType::UniformBuffer: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        case BindingType::StorageBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        case BindingType::StorageBuffer:
+        case BindingType::RWStorageBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         case BindingType::UniformBufferDynamic: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        case BindingType::StorageBufferDynamic: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+        case BindingType::StorageBufferDynamic:
+        case BindingType::RWStorageBufferDynamic: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
         case BindingType::UniformTexelBuffer: return VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
-        case BindingType::StorageTexelBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
+        case BindingType::StorageTexelBuffer:
+        case BindingType::RWStorageTexelBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
         case BindingType::InputAttachment: return VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
         case BindingType::AccelerationStructure: return VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-        case BindingType::Count: break;
         }
         TL_UNREACHABLE();
         return VK_DESCRIPTOR_TYPE_MAX_ENUM;
@@ -244,8 +251,8 @@ namespace RHI::Vulkan
         }
 
         VkImage       handle;
-        VkImageView   viewHandle;
         VmaAllocation allocation;
+        ImageType     type;
 
         // TODO: the following should be removed
         ImageSize3D           size;
@@ -253,8 +260,24 @@ namespace RHI::Vulkan
         ImageSubresourceRange subresources;
 
         ResultCode Init(IDevice* device, const ImageCreateInfo& createInfo);
-        ResultCode Init(IDevice* device, const ImageViewCreateInfo& createInfo);
         ResultCode Init(IDevice* device, VkImage image, const VkSwapchainCreateInfoKHR& swapchainCreateInfo);
+        void       Shutdown(IDevice* device);
+    };
+
+    struct IImageView : ImageView
+    {
+        IImageView(TL::StringView name = {})
+            : ImageView(name)
+        {
+        }
+
+        VkImageView handle = VK_NULL_HANDLE;
+        IImage*     image  = nullptr; // Only dereferenced to release the ref taken in Init.
+
+        Format                format      = Format::Unknown;
+        ImageSubresourceRange subresource = {}; // Resolved counts, aspects masked to the format.
+
+        ResultCode Init(IDevice* device, const ImageViewCreateInfo& createInfo);
         void       Shutdown(IDevice* device);
     };
 
@@ -348,7 +371,85 @@ namespace RHI::Vulkan
         SwapchainConfigureInfo m_configuration                   = {};
         uint32_t               m_imageCount                      = 0;
         IImage*                m_imageHandle                     = nullptr;
+        IImageView*            m_viewHandle                      = nullptr;
     };
 
     VkResult CreateSurface(IDevice& device, const SwapchainCreateInfo& createInfo, VkSurfaceKHR& outSurface);
+
+    // Calls emit(writes) for the writes `updateInfo` describes, in batches of up to Limits::DescriptorBatch out of
+    // stack storage. The writes and what they point to live only for the call.
+    template<typename Emit>
+    void ForEachDescriptorWrite(IBindGroupLayout* layout, VkDescriptorSet dstSet, const BindGroupUpdateInfo& updateInfo, Emit&& emit)
+    {
+        VkWriteDescriptorSet                         writes[Limits::DescriptorBatch];
+        VkDescriptorBufferInfo                       bufferInfos[Limits::DescriptorBatch];
+        VkDescriptorImageInfo                        imageInfos[Limits::DescriptorBatch];
+        VkAccelerationStructureKHR                   accelerationHandles[Limits::DescriptorBatch];
+        VkWriteDescriptorSetAccelerationStructureKHR accelerationInfos[Limits::DescriptorBatch];
+        uint32_t                                     count = 0;
+
+        // Returns the next write slot, emitting the batch first when it is full.
+        auto next = [&](uint32_t dstBinding, uint32_t dstArrayElement, VkDescriptorType descriptorType) -> uint32_t
+        {
+            if (count == Limits::DescriptorBatch)
+            {
+                emit(TL::Span<const VkWriteDescriptorSet>{writes, count});
+                count = 0;
+            }
+            writes[count] = {
+                .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet          = dstSet,
+                .dstBinding      = dstBinding,
+                .dstArrayElement = dstArrayElement,
+                .descriptorCount = 1,
+                .descriptorType  = descriptorType,
+            };
+            return count++;
+        };
+
+        for (const BindGroupBufferUpdate& update : updateInfo.buffers)
+        {
+            const uint32_t i = next(update.dstBinding, update.dstArrayElement, ConvertDescriptorType(layout->GetBinding(update.dstBinding).type));
+            bufferInfos[i]   = {
+                  .buffer = static_cast<const IBuffer*>(update.buffer.buffer)->handle,
+                  .offset = update.buffer.offset,
+                  .range  = update.buffer.range == 0 ? VK_WHOLE_SIZE : update.buffer.range,
+            };
+            writes[i].pBufferInfo = &bufferInfos[i];
+        }
+
+        for (const BindGroupImageUpdate& update : updateInfo.images)
+        {
+            const bool     storage = ConvertDescriptorType(layout->GetBinding(update.dstBinding).type) == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            const uint32_t i       = next(update.dstBinding, update.dstArrayElement, storage ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+            imageInfos[i]          = {
+                         .sampler     = VK_NULL_HANDLE,
+                         .imageView   = static_cast<const IImageView*>(update.image)->handle,
+                         .imageLayout = storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            };
+            writes[i].pImageInfo = &imageInfos[i];
+        }
+
+        for (const BindGroupSamplerUpdate& update : updateInfo.samplers)
+        {
+            const uint32_t i     = next(update.dstBinding, update.dstArrayElement, VK_DESCRIPTOR_TYPE_SAMPLER);
+            imageInfos[i]        = {.sampler = static_cast<const ISampler*>(update.sampler)->handle};
+            writes[i].pImageInfo = &imageInfos[i];
+        }
+
+        for (const BindGroupAccelerationStructureUpdate& update : updateInfo.accelerationStructures)
+        {
+            const uint32_t i       = next(update.dstBinding, update.dstArrayElement, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR);
+            accelerationHandles[i] = static_cast<const IAccelerationStructure*>(update.accelerationStructure)->handle;
+            accelerationInfos[i]   = {
+                  .sType                      = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+                  .accelerationStructureCount = 1,
+                  .pAccelerationStructures    = &accelerationHandles[i],
+            };
+            writes[i].pNext = &accelerationInfos[i];
+        }
+
+        if (count != 0)
+            emit(TL::Span<const VkWriteDescriptorSet>{writes, count});
+    }
 } // namespace RHI::Vulkan

@@ -1,6 +1,7 @@
 #include "device.h"
 
 #include <TL/Allocator/Allocator.hpp>
+#include <TL/Assert.hpp>
 #include <TL/Containers/InlineVector.hpp>
 
 #include <cstdint>
@@ -180,12 +181,20 @@ namespace RHI::WebGPU
         WaitForFuture(m_instance, adapterFuture);
         m_adapter = adapterRequest.adapter;
 
+        // WebGPU devices get the spec's conservative default limits and no optional features
+        // unless asked; take everything the adapter offers (e.g. >256 MB buffers, more storage
+        // buffers per stage, indirect-first-instance).
+        WGPULimits adapterLimits{};
+        wgpuAdapterGetLimits(m_adapter, &adapterLimits);
+        WGPUSupportedFeatures adapterFeatures{};
+        wgpuAdapterGetFeatures(m_adapter, &adapterFeatures);
+
         WGPUDeviceDescriptor deviceDescriptor{
             .nextInChain = nullptr,
             .label = MakeStringView(appInfo.applicationName),
-            .requiredFeatureCount = 0,
-            .requiredFeatures = nullptr,
-            .requiredLimits = nullptr,
+            .requiredFeatureCount = adapterFeatures.featureCount,
+            .requiredFeatures = adapterFeatures.features,
+            .requiredLimits = &adapterLimits,
             .defaultQueue = WGPUQueueDescriptor{
                 .nextInChain = nullptr,
                 .label = MakeStringView("RHI WebGPU Queue"),
@@ -218,6 +227,7 @@ namespace RHI::WebGPU
         WGPUFuture deviceFuture = wgpuAdapterRequestDevice(m_adapter, &deviceDescriptor, deviceCallback);
         WaitForFuture(m_instance, deviceFuture);
         m_device = deviceRequest.device;
+        wgpuSupportedFeaturesFreeMembers(adapterFeatures);
 
         WGPULimits webLimits{
             .nextInChain = nullptr,
@@ -230,11 +240,26 @@ namespace RHI::WebGPU
         m_limits.maxMeshWorkGroupSize[1] = webLimits.maxComputeWorkgroupSizeY;
         m_limits.maxMeshWorkGroupSize[2] = webLimits.maxComputeWorkgroupSizeZ;
 
+        // No ray tracing or mesh shaders in WebGPU; storage texture bindings aren't implemented yet.
+        m_features = {};
+
         m_queue.Init(this, "RHI WebGPU Queue");
+
+        WGPUBufferDescriptor placeholderDescriptor{
+            .nextInChain = nullptr,
+            .label = MakeStringView("RHI placeholder buffer"),
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_Storage,
+            .size = PlaceholderBufferSize,
+            .mappedAtCreation = WGPU_FALSE,
+        };
+        m_placeholderBuffer = wgpuDeviceCreateBuffer(m_device, &placeholderDescriptor);
     }
 
     void IDevice::Shutdown()
     {
+        wgpuBufferDestroy(m_placeholderBuffer);
+        wgpuBufferRelease(m_placeholderBuffer);
+        m_placeholderBuffer = nullptr;
         m_queue.Shutdown();
         wgpuDeviceDestroy(m_device);
         wgpuDeviceRelease(m_device);
@@ -292,7 +317,7 @@ namespace RHI::WebGPU
         case NativeHandleType::CommandList: return (uint64_t)(uintptr_t)((ICommandList*)(CommandList*)handle)->commandBuffer;
         case NativeHandleType::Buffer: return (uint64_t)(uintptr_t)((IBuffer*)(Buffer*)handle)->handle;
         case NativeHandleType::Image: return (uint64_t)(uintptr_t)((IImage*)(Image*)handle)->handle;
-        case NativeHandleType::ImageView: return (uint64_t)(uintptr_t)((IImage*)(Image*)handle)->viewHandle;
+        case NativeHandleType::ImageView: return (uint64_t)(uintptr_t)((IImageView*)(ImageView*)handle)->handle;
         case NativeHandleType::Sampler: return (uint64_t)(uintptr_t)((ISampler*)(Sampler*)handle)->handle;
         case NativeHandleType::ShaderModule: return (uint64_t)(uintptr_t)((IShaderModule*)(ShaderModule*)handle)->handle;
         case NativeHandleType::Pipeline: return (uint64_t)(uintptr_t)((IGraphicsPipeline*)(GraphicsPipeline*)handle)->handle;
@@ -407,10 +432,9 @@ namespace RHI::WebGPU
     DeviceMemoryPtr bufferMap(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
     {
         auto* webGPUBuffer = (IBuffer*)buffer;
-        if (sizeBytes == RemainingSize)
+        if (sizeBytes == 0 || sizeBytes == RemainingSize)
             sizeBytes = webGPUBuffer->size - offset;
-        auto* base = (uint8_t*)webGPUBuffer->Map(self);
-        return base + offset;
+        return webGPUBuffer->Map(self, offset, sizeBytes);
     }
 
     void bufferUnmap(IDevice* self, Buffer* buffer)
@@ -418,19 +442,30 @@ namespace RHI::WebGPU
         ((IBuffer*)buffer)->Unmap(self);
     }
 
-    Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
+    void bufferFlush(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
     {
-        return CreateResource<IImage>(self, createInfo.name, createInfo);
+        ((IBuffer*)buffer)->Flush(self, offset, sizeBytes);
     }
 
-    Image* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
+    Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
     {
         return CreateResource<IImage>(self, createInfo.name, createInfo);
     }
 
     void destroyImage(IDevice* self, Image* handle)
     {
+        TL_ASSERT(handle->getRefCount() == 1 && "Image destroyed while image views still reference it");
         DestroyResource(self, (IImage*)handle);
+    }
+
+    ImageView* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
+    {
+        return CreateResource<IImageView>(self, createInfo.name, createInfo);
+    }
+
+    void destroyImageView(IDevice* self, ImageView* handle)
+    {
+        DestroyResource(self, (IImageView*)handle);
     }
 
     Sampler* createSampler(IDevice* self, const SamplerCreateInfo& createInfo)

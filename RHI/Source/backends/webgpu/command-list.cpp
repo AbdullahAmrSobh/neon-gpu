@@ -28,15 +28,6 @@ namespace RHI::WebGPU
         return operation == StoreOperation::Store ? WGPUStoreOp_Store : WGPUStoreOp_Discard;
     }
 
-    inline static WGPUTextureAspect ConvertImageAspect(ImageAspect aspect)
-    {
-        if (aspect == ImageAspect::Depth)
-            return WGPUTextureAspect_DepthOnly;
-        if (aspect == ImageAspect::Stencil)
-            return WGPUTextureAspect_StencilOnly;
-        return WGPUTextureAspect_All;
-    }
-
     inline static uint64_t ResolveBufferRange(const IBuffer* buffer, uint64_t offset, uint64_t range)
     {
         if (range == 0 || range == RemainingSize)
@@ -44,9 +35,9 @@ namespace RHI::WebGPU
         return range;
     }
 
-    inline static WGPUColor MakeClearColor(const IImage* image, const ClearValue& value)
+    inline static WGPUColor MakeClearColor(Format format, const ClearValue& value)
     {
-        FormatInfo formatInfo = GetFormatInfo(image->format);
+        FormatInfo formatInfo = GetFormatInfo(format);
         if (formatInfo.type == FormatType::Integer && !formatInfo.isSigned)
         {
             return WGPUColor{
@@ -182,24 +173,25 @@ namespace RHI::WebGPU
         TL::InlineVector<WGPURenderPassColorAttachment, MaxColorAttachments> colorAttachments;
         for (auto attachment : beginInfo.colorAttachments)
         {
-            auto* image = (IImage*)attachment.view;
-            auto* resolveImage = (IImage*)attachment.resolveView;
+            auto* view = (IImageView*)attachment.view;
+            auto* resolveView = (IImageView*)attachment.resolveView;
             colorAttachments.push_back(WGPURenderPassColorAttachment{
                 .nextInChain = nullptr,
-                .view = image->viewHandle,
+                .view = view->handle,
                 .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-                .resolveTarget = attachment.resolveMode == ResolveMode::Avg ? resolveImage->viewHandle : nullptr,
+                .resolveTarget = attachment.resolveMode == ResolveMode::Avg ? resolveView->handle : nullptr,
                 .loadOp = ConvertLoadOperation(attachment.loadOp),
                 .storeOp = ConvertStoreOperation(attachment.storeOp),
-                .clearValue = MakeClearColor(image, attachment.clearValue),
+                .clearValue = MakeClearColor(view->format, attachment.clearValue),
             });
         }
 
-        auto* depthImage = (IImage*)beginInfo.depthStencilAttachment.view;
-        FormatInfo formatInfo = GetFormatInfo(depthImage->format);
+        // Color-only passes have no depth view; hand WebGPU no attachment rather than an empty one.
+        auto* depthView = (IImageView*)beginInfo.depthStencilAttachment.view;
+        FormatInfo formatInfo = depthView ? GetFormatInfo(depthView->format) : FormatInfo{};
         WGPURenderPassDepthStencilAttachment depthAttachment{
             .nextInChain = nullptr,
-            .view = depthImage->viewHandle,
+            .view = depthView ? depthView->handle : nullptr,
             .depthLoadOp = formatInfo.hasDepth ? ConvertLoadOperation(beginInfo.depthStencilAttachment.depthLoadOp) : WGPULoadOp_Undefined,
             .depthStoreOp = formatInfo.hasDepth ? ConvertStoreOperation(beginInfo.depthStencilAttachment.depthStoreOp) : WGPUStoreOp_Undefined,
             .depthClearValue = beginInfo.depthStencilAttachment.clearValue.depthValue,
@@ -215,7 +207,7 @@ namespace RHI::WebGPU
             .label = {},
             .colorAttachmentCount = colorAttachments.size(),
             .colorAttachments = colorAttachments.data(),
-            .depthStencilAttachment = &depthAttachment,
+            .depthStencilAttachment = depthView ? &depthAttachment : nullptr,
             .occlusionQuerySet = nullptr,
             .timestampWrites = nullptr,
         };
@@ -293,7 +285,7 @@ namespace RHI::WebGPU
                 wgpuRenderPassEncoderSetBindGroup(
                     self->renderPass,
                     groupIndex,
-                    bindGroup->handle,
+                    bindGroup ? bindGroup->handle : nullptr, // null unbinds; incomplete groups have no handle yet
                     bindingInfo.dynamicOffsets.size(),
                     bindingInfo.dynamicOffsets.data());
             }
@@ -302,7 +294,7 @@ namespace RHI::WebGPU
                 wgpuComputePassEncoderSetBindGroup(
                     self->computePass,
                     groupIndex,
-                    bindGroup->handle,
+                    bindGroup ? bindGroup->handle : nullptr,
                     bindingInfo.dynamicOffsets.size(),
                     bindingInfo.dynamicOffsets.data());
             }
@@ -481,11 +473,10 @@ namespace RHI::WebGPU
         // Micromaps are not exposed by WebGPU.
     }
 
-    void cmdClearBuffer(ICommandList* self, Buffer* dst, size_t offset, size_t size)
+    void cmdClearBuffer(ICommandList* self, const BufferBindingInfo& binding)
     {
-        auto* buffer = (IBuffer*)dst;
-        uint64_t clearSize = size == (size_t)RemainingSize ? buffer->size - offset : size;
-        wgpuCommandEncoderClearBuffer(self->encoder, buffer->handle, offset, clearSize);
+        auto* buffer = (IBuffer*)binding.buffer;
+        wgpuCommandEncoderClearBuffer(self->encoder, buffer->handle, binding.offset, ResolveBufferRange(buffer, binding.offset, binding.range));
     }
 
     void cmdBuildTlas(ICommandList* self, TL::Span<const TlasBuildInfo> buildInfos)

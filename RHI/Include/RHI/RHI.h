@@ -49,12 +49,12 @@ namespace RHI
         ErrorDeviceLost,
     };
 
-    inline static bool IsSuccess(ResultCode result)
+    inline constexpr bool IsSuccess(ResultCode result)
     {
         return result == ResultCode::Success || result == ResultCode::SuccessSuboptimal;
     }
 
-    inline static bool IsError(ResultCode result)
+    inline constexpr bool IsError(ResultCode result)
     {
         return !IsSuccess(result);
     }
@@ -204,15 +204,18 @@ namespace RHI
         Sampler,
         SampledImage,
         StorageImage,
+        RWStorageImage,
         UniformTexelBuffer,
         StorageTexelBuffer,
+        RWStorageTexelBuffer,
         UniformBuffer,
         StorageBuffer,
+        RWStorageBuffer,
         UniformBufferDynamic,
         StorageBufferDynamic,
+        RWStorageBufferDynamic,
         InputAttachment,
         AccelerationStructure,
-        Count,
     };
 
     enum class SamplerBindingType
@@ -295,6 +298,7 @@ namespace RHI
         View2DArray,
         View3D,
         CubeMap,
+        CubeMapArray,
     };
 
     enum class ImageAspect : uint8_t
@@ -534,7 +538,6 @@ namespace RHI
         Graphics,
         Compute,
         Transfer,
-        Count,
     };
 
     // Passes & clears
@@ -605,7 +608,6 @@ namespace RHI
         {
         }
 
-        // TL::StringView getName() const noexcept
         const TL::String& getName() const noexcept
         {
             return m_name;
@@ -658,22 +660,22 @@ namespace RHI
 
     struct DeviceFeatures
     {
-        bool hasRaytracing;
-        bool hasMeshShaders;
-        bool hasPushBindGroups;
+        bool hasRaytracing     = false;
+        bool hasMeshShaders    = false;
+        bool hasPushBindGroups = false;
+        bool hasStorageImages  = false;
     };
 
     struct DeviceLimits
     {
-        uint32_t minUniformBufferOffsetAlignment;
-        uint32_t minStorageBufferOffsetAlignment;
-        uint32_t maxMeshWorkGroupInvocations;
-        uint32_t maxMeshWorkGroupSize[3];
-
-        uint32_t minAccelerationStructureScratchOffsetAlignment;
-        uint32_t rayTracingShaderGroupHandleSize;
-        uint32_t rayTracingShaderGroupHandleAlignment;
-        uint32_t rayTracingShaderGroupBaseAlignment;
+        uint32_t minUniformBufferOffsetAlignment                = 0;
+        uint32_t minStorageBufferOffsetAlignment                = 0;
+        uint32_t maxMeshWorkGroupInvocations                    = 0;
+        uint32_t maxMeshWorkGroupSize[3]                        = {};
+        uint32_t minAccelerationStructureScratchOffsetAlignment = 0;
+        uint32_t rayTracingShaderGroupHandleSize                = 0;
+        uint32_t rayTracingShaderGroupHandleAlignment           = 0;
+        uint32_t rayTracingShaderGroupBaseAlignment             = 0;
     };
 
     // Format
@@ -712,10 +714,9 @@ namespace RHI
 
     // Bind groups & layout
 
-    struct ShaderBinding // TODO: Reorganize this structure
+    struct ShaderBinding
     {
         BindingType            type          = BindingType::None;
-        Access                 access        = Access::Read;
         uint32_t               arrayCount    = 1;
         TL::Flags<ShaderStage> stages        = ShaderStage::None;
         size_t                 bufferStride  = 0;
@@ -741,43 +742,44 @@ namespace RHI
     {
         Buffer*  buffer = nullptr;
         uint32_t offset = 0;
-        uint32_t range  = 0; // TODO: use RemainingSize here
+        uint32_t range  = 0;
     };
 
-    struct BindGroupAccelerationStructureBindingInfo
+    // Each update writes one descriptor at (dstBinding, dstArrayElement).
+    struct BindGroupAccelerationStructureUpdate
     {
         uint32_t               dstBinding            = 0;
         uint32_t               dstArrayElement       = 0;
         AccelerationStructure* accelerationStructure = nullptr;
     };
 
-    struct BindGroupImagesUpdateInfo
+    struct BindGroupImageUpdate
     {
-        uint32_t               dstBinding      = 0;
-        uint32_t               dstArrayElement = 0;
-        TL::Span<Image* const> images          = {};
+        uint32_t   dstBinding      = 0;
+        uint32_t   dstArrayElement = 0;
+        ImageView* image           = nullptr;
     };
 
-    struct BindGroupBuffersUpdateInfo
+    struct BindGroupBufferUpdate
     {
-        uint32_t                          dstBinding      = 0;
-        uint32_t                          dstArrayElement = 0;
-        TL::Span<const BufferBindingInfo> buffers         = {};
+        uint32_t          dstBinding      = 0;
+        uint32_t          dstArrayElement = 0;
+        BufferBindingInfo buffer          = {};
     };
 
-    struct BindGroupSamplersUpdateInfo
+    struct BindGroupSamplerUpdate
     {
-        uint32_t                 dstBinding      = 0;
-        uint32_t                 dstArrayElement = 0;
-        TL::Span<Sampler* const> samplers        = {};
+        uint32_t dstBinding      = 0;
+        uint32_t dstArrayElement = 0;
+        Sampler* sampler         = nullptr;
     };
 
     struct BindGroupUpdateInfo
     {
-        TL::Span<const BindGroupBuffersUpdateInfo>                buffers                = {};
-        TL::Span<const BindGroupImagesUpdateInfo>                 images                 = {};
-        TL::Span<const BindGroupSamplersUpdateInfo>               samplers               = {};
-        TL::Span<const BindGroupAccelerationStructureBindingInfo> accelerationStructures = {};
+        TL::Span<const BindGroupBufferUpdate>                buffers                = {};
+        TL::Span<const BindGroupImageUpdate>                 images                 = {};
+        TL::Span<const BindGroupSamplerUpdate>               samplers               = {};
+        TL::Span<const BindGroupAccelerationStructureUpdate> accelerationStructures = {};
     };
 
     struct BindGroupBindingInfo
@@ -812,19 +814,17 @@ namespace RHI
     struct BufferSubregion
     {
         size_t offset = 0;
-        size_t size   = static_cast<size_t>(RemainingSize);
-
-        bool   operator==(const BufferSubregion& other) const = default;
+        size_t size   = static_cast<size_t>(RemainingSize); // TODO: Fix casts here
     };
 
     // Images & samplers
+
+    // TODO: Rename to SizexD and OffsetXD
 
     struct ImageOffset2D
     {
         int32_t x = 0;
         int32_t y = 0;
-
-        bool    operator==(const ImageOffset2D& other) const = default;
     };
 
     struct ImageOffset3D
@@ -832,16 +832,12 @@ namespace RHI
         int32_t x = 0;
         int32_t y = 0;
         int32_t z = 0;
-
-        bool    operator==(const ImageOffset3D& other) const = default;
     };
 
     struct ImageSize2D
     {
         uint32_t width  = 1;
         uint32_t height = 1;
-
-        bool     operator==(const ImageSize2D& other) const = default;
     };
 
     struct ImageSize3D
@@ -859,22 +855,17 @@ namespace RHI
         ComponentSwizzle g = ComponentSwizzle::Identity;
         ComponentSwizzle b = ComponentSwizzle::Identity;
         ComponentSwizzle a = ComponentSwizzle::Identity;
-
-        bool             operator==(const ComponentMapping& other) const = default;
     };
 
     struct ImageSubresourceRange
     {
-        TL::Flags<ImageAspect>       imageAspects  = ImageAspect::All;
-        uint8_t                      mipBase       = 0;
-        uint8_t                      mipLevelCount = 1;
-        uint8_t                      arrayBase     = 0;
-        uint8_t                      arrayCount    = 1;
+        TL::Flags<ImageAspect> imageAspects  = ImageAspect::All;
+        uint8_t                mipBase       = 0;
+        uint8_t                mipLevelCount = AllMipLevels;
+        uint8_t                arrayBase     = 0;
+        uint8_t                arrayCount    = AllLayers;
 
-        bool                         operator==(const ImageSubresourceRange& other) const = default;
-
-        // TODO: remove and update defaults to use AllMips/AllLayers
-        static ImageSubresourceRange All() { return {ImageAspect::All, 0, AllMipLevels, 0, AllLayers}; }
+        bool                   operator==(const ImageSubresourceRange& other) const = default;
     };
 
     struct ImageCreateInfo
@@ -893,12 +884,10 @@ namespace RHI
     {
         const char*           name        = nullptr;
         Image*                image       = nullptr;
-        Format                format      = Format::Unknown; // Overrides the underlying image's format.
-        ImageViewType         viewType    = ImageViewType::None;
+        Format                format      = Format::Unknown;     // Unknown: the image's format.
+        ImageViewType         viewType    = ImageViewType::None; // None: derived from the image type and array count.
         ComponentMapping      components  = {};
         ImageSubresourceRange subresource = {};
-
-        bool                  operator==(const ImageViewCreateInfo& other) const = default;
     };
 
     struct SamplerCreateInfo
@@ -925,20 +914,20 @@ namespace RHI
 
     struct AccelerationStructureGeometry
     {
-        GeometryType  geometryType;
+        GeometryType  geometryType = {};
 
-        Format        vertexFormat;
+        Format        vertexFormat = Format::Unknown;
         // AABB or triangle data
-        BufferAddress data;
-        uint32_t      stride;
-        uint32_t      count;
+        BufferAddress data         = 0;
+        uint32_t      stride       = 0;
+        uint32_t      count        = 0;
 
-        IndexType     indexType;
-        BufferAddress indexData;
-        uint32_t      indexCount;
+        IndexType     indexType  = {};
+        BufferAddress indexData  = 0;
+        uint32_t      indexCount = 0;
 
-        BufferAddress transformData;
-        uint32_t      transformCount;
+        BufferAddress transformData  = 0;
+        uint32_t      transformCount = 0;
     };
 
     struct AccelerationStructureInstance
@@ -984,22 +973,22 @@ namespace RHI
 
     struct TlasBuildInfo
     {
-        AccelerationStructure* src;
-        AccelerationStructure* dst;
-        uint32_t               instanceCount;
-        Buffer*                instanceBuffer;
-        uint32_t               instanceBufferOffset;
-        Buffer*                scratchBuffer;
-        uint32_t               scratchBufferOffset;
+        AccelerationStructure* src                  = nullptr;
+        AccelerationStructure* dst                  = nullptr;
+        uint32_t               instanceCount        = 0;
+        Buffer*                instanceBuffer       = nullptr;
+        uint32_t               instanceBufferOffset = 0;
+        Buffer*                scratchBuffer        = nullptr;
+        uint32_t               scratchBufferOffset  = 0;
     };
 
     struct BlasBuildInfo
     {
-        AccelerationStructure*                        src;
-        AccelerationStructure*                        dst;
-        TL::Span<const AccelerationStructureGeometry> geometries;
-        Buffer*                                       scratchBuffer;
-        uint32_t                                      scratchBufferOffset;
+        AccelerationStructure*                        src                 = nullptr;
+        AccelerationStructure*                        dst                 = nullptr;
+        TL::Span<const AccelerationStructureGeometry> geometries          = {};
+        Buffer*                                       scratchBuffer       = nullptr;
+        uint32_t                                      scratchBufferOffset = 0;
     };
 
     struct StridedDeviceAddressRegion
@@ -1015,9 +1004,9 @@ namespace RHI
         StridedDeviceAddressRegion missShaders;
         StridedDeviceAddressRegion hitShaderGroups;
         StridedDeviceAddressRegion callableShaders;
-        uint32_t                   x;
-        uint32_t                   y;
-        uint32_t                   z;
+        uint32_t                   x = 0;
+        uint32_t                   y = 0;
+        uint32_t                   z = 0;
     };
 
     // Pipeline state
@@ -1171,7 +1160,7 @@ namespace RHI
         Image*                image       = nullptr;
         ImageBarrierState     srcState    = {};
         ImageBarrierState     dstState    = {};
-        ImageSubresourceRange subresource = ImageSubresourceRange::All();
+        ImageSubresourceRange subresource = {};
     };
 
     struct BufferBarrierInfo
@@ -1225,22 +1214,22 @@ namespace RHI
 
     struct ComputePassBeginInfo
     {
-        const char* name;
+        const char* name = nullptr;
     };
 
     struct ColorAttachment
     {
-        Image*         view        = nullptr;
+        ImageView*     view        = nullptr;
         LoadOperation  loadOp      = LoadOperation::Discard;
         StoreOperation storeOp     = StoreOperation::Store;
         ClearValue     clearValue  = {0.0f, 0.0f, 0.0f, 1.0f};
         ResolveMode    resolveMode = ResolveMode::None;
-        Image*         resolveView = nullptr;
+        ImageView*     resolveView = nullptr;
     };
 
     struct DepthStencilAttachment
     {
-        Image*            view           = nullptr;
+        ImageView*        view           = nullptr;
         LoadOperation     depthLoadOp    = LoadOperation::Discard;
         StoreOperation    depthStoreOp   = StoreOperation::Store;
         LoadOperation     stencilLoadOp  = LoadOperation::Discard;
@@ -1250,10 +1239,10 @@ namespace RHI
 
     struct RenderPassBeginInfo
     {
-        ImageSize2D                     size;
-        ImageOffset2D                   offset;
-        TL::Span<const ColorAttachment> colorAttachments;
-        DepthStencilAttachment          depthStencilAttachment;
+        ImageSize2D                     size                   = {};
+        ImageOffset2D                   offset                 = {};
+        TL::Span<const ColorAttachment> colorAttachments       = {};
+        DepthStencilAttachment          depthStencilAttachment = {};
     };
 
     struct ImageMemoryLayout
@@ -1282,8 +1271,8 @@ namespace RHI
 
     struct CommandPoolCreateInfo
     {
-        const char* name = nullptr;
-        QueueType   queue;
+        const char* name  = nullptr;
+        QueueType   queue = QueueType::Graphics;
     };
 
     // Queries
@@ -1316,12 +1305,12 @@ namespace RHI
 
     struct SwapchainConfigureInfo
     {
-        ImageSize2D           size;
-        uint32_t              imageCount;
-        TL::Flags<ImageUsage> imageUsage;
-        Format                format;
-        SwapchainPresentMode  presentMode;
-        SwapchainAlphaMode    alphaMode;
+        ImageSize2D           size        = {};
+        uint32_t              imageCount  = 0;
+        TL::Flags<ImageUsage> imageUsage  = {};
+        Format                format      = Format::Unknown;
+        SwapchainPresentMode  presentMode = {};
+        SwapchainAlphaMode    alphaMode   = {};
     };
 
     struct SurfaceCapabilities
@@ -1338,16 +1327,14 @@ namespace RHI
 
     struct SwapchainAcquireResult
     {
-        Image* image = nullptr;
-        Fence* fence = nullptr;
+        Image*     image = nullptr;
+        ImageView* view  = nullptr; // Owned by the swapchain; retargeted on every acquire.
+        Fence*     fence = nullptr;
     };
 
     class RHI_EXPORT Queue
     {
     public:
-        Queue()  = default;
-        ~Queue() = default;
-
         void BeginAnnotation(const char* name, uint32_t bgra);
         void EndAnnotation();
         void InsertAnnotation(const char* name, uint32_t bgra);
@@ -1361,9 +1348,6 @@ namespace RHI
     class RHI_EXPORT Device
     {
     public:
-        Device()  = default;
-        ~Device() = default;
-
         BackendType                    GetBackend() const;
 
         DeviceFeatures                 GetFeatures() const;
@@ -1371,7 +1355,6 @@ namespace RHI
         DeviceLimits                   GetLimits() const;
 
         uint64_t                       GarbageCollect();
-        RHI_DEPRECATED uint64_t        GarbageCollect(uint64_t graphicsTimeline);
         uint64_t                       GetNativeHandle(NativeHandleType type, uint64_t handle);
 
         void                           WaitIdle();
@@ -1411,14 +1394,19 @@ namespace RHI
         DeviceMemoryPtr                MapBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
         void                           UnmapBuffer(Buffer* buffer);
 
-        // For WebGPU these should be faster than raw mem copies
-        void                           mappedBufferReadMappedRanges(DeviceMemoryPtr* dst, void* src, size_t size);
-        void                           mappedBufferWriteMappedRanges(void* dst, const DeviceMemoryPtr* src, size_t size);
+        void                           FlushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
+
+        // Faster than memcpy on webassembly
+        void                           mappedBufferWriteMappedRanges(DeviceMemoryPtr dst, const void* src, size_t size);
+        void                           mappedBufferReadMappedRanges(void* dst, DeviceMemoryPtr src, size_t size);
 
         // Image
         Image*                         CreateImage(const ImageCreateInfo& createInfo);
-        Image*                         CreateImageView(const ImageViewCreateInfo& createInfo);
-        void                           DestroyImage(Image* handle);
+        void                           DestroyImage(Image* handle); // All views of the image must be destroyed first.
+
+        // ImageView
+        ImageView*                     CreateImageView(const ImageViewCreateInfo& createInfo);
+        void                           DestroyImageView(ImageView* handle);
 
         // Sampler
         Sampler*                       CreateSampler(const SamplerCreateInfo& createInfo);
@@ -1465,9 +1453,6 @@ namespace RHI
     class RHI_EXPORT CommandList
     {
     public:
-        CommandList()  = default;
-        ~CommandList() = default;
-
         // state
         void Begin();
         void End();
@@ -1535,7 +1520,7 @@ namespace RHI
         void CopyMicromap(Micromap* dst, const Micromap* src, CopyMode copyMode);
 
         // Misc
-        void ClearBuffer(Buffer* dst, size_t offset, size_t size);
+        void ClearBuffer(const BufferBindingInfo& buffer);
 
         // Acceleration structure & micromap builds
         void BuildTlas(TL::Span<const TlasBuildInfo> buildInfos);

@@ -97,7 +97,7 @@ namespace RHI::D3D12
 
     void cmdCopyMicromap(ICommandList*, Micromap*, const Micromap*, CopyMode) {}
 
-    void cmdClearBuffer(ICommandList*, Buffer*, size_t, size_t) {}
+    void cmdClearBuffer(ICommandList*, const BufferBindingInfo&) {}
 
     void cmdBuildTlas(ICommandList*, TL::Span<const TlasBuildInfo>) {}
 

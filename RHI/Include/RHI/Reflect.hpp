@@ -104,18 +104,22 @@ namespace RHI::Debug
     {
         switch (e)
         {
-        case BindingType::None:                 return "BindingType::None";
-        case BindingType::Sampler:              return "BindingType::Sampler";
-        case BindingType::SampledImage:         return "BindingType::SampledImage";
-        case BindingType::StorageImage:         return "BindingType::StorageImage";
-        case BindingType::UniformBuffer:        return "BindingType::UniformBuffer";
-        case BindingType::StorageBuffer:        return "BindingType::StorageBuffer";
-        case BindingType::UniformBufferDynamic: return "BindingType::UniformBufferDynamic";
-        case BindingType::StorageBufferDynamic: return "BindingType::StorageBufferDynamic";
-        case BindingType::UniformTexelBuffer:   return "BindingType::UniformTexelBuffer";
-        case BindingType::StorageTexelBuffer:   return "BindingType::StorageTexelBuffer";
-        // case BindingType::Count:                return "BindingType::Count";
-        default:                                return "BindingType::Count";
+        case BindingType::None:                   return "BindingType::None";
+        case BindingType::Sampler:                return "BindingType::Sampler";
+        case BindingType::SampledImage:           return "BindingType::SampledImage";
+        case BindingType::StorageImage:           return "BindingType::StorageImage";
+        case BindingType::RWStorageImage:         return "BindingType::RWStorageImage";
+        case BindingType::UniformTexelBuffer:     return "BindingType::UniformTexelBuffer";
+        case BindingType::StorageTexelBuffer:     return "BindingType::StorageTexelBuffer";
+        case BindingType::RWStorageTexelBuffer:   return "BindingType::RWStorageTexelBuffer";
+        case BindingType::UniformBuffer:          return "BindingType::UniformBuffer";
+        case BindingType::StorageBuffer:          return "BindingType::StorageBuffer";
+        case BindingType::RWStorageBuffer:        return "BindingType::RWStorageBuffer";
+        case BindingType::UniformBufferDynamic:   return "BindingType::UniformBufferDynamic";
+        case BindingType::StorageBufferDynamic:   return "BindingType::StorageBufferDynamic";
+        case BindingType::RWStorageBufferDynamic: return "BindingType::RWStorageBufferDynamic";
+        case BindingType::InputAttachment:        return "BindingType::InputAttachment";
+        case BindingType::AccelerationStructure:  return "BindingType::AccelerationStructure";
         }
         TL_UNREACHABLE();
         return "---";
@@ -216,13 +220,14 @@ namespace RHI::Debug
     {
         switch (e)
         {
-        case ImageViewType::None:        return "ImageViewType::None";
-        case ImageViewType::View1D:      return "ImageViewType::View1D";
-        case ImageViewType::View1DArray: return "ImageViewType::View1DArray";
-        case ImageViewType::View2D:      return "ImageViewType::View2D";
-        case ImageViewType::View2DArray: return "ImageViewType::View2DArray";
-        case ImageViewType::View3D:      return "ImageViewType::View3D";
-        case ImageViewType::CubeMap:     return "ImageViewType::CubeMap";
+        case ImageViewType::None:         return "ImageViewType::None";
+        case ImageViewType::View1D:       return "ImageViewType::View1D";
+        case ImageViewType::View1DArray:  return "ImageViewType::View1DArray";
+        case ImageViewType::View2D:       return "ImageViewType::View2D";
+        case ImageViewType::View2DArray:  return "ImageViewType::View2DArray";
+        case ImageViewType::View3D:       return "ImageViewType::View3D";
+        case ImageViewType::CubeMap:      return "ImageViewType::CubeMap";
+        case ImageViewType::CubeMapArray: return "ImageViewType::CubeMapArray";
         }
         TL_UNREACHABLE();
         return "---";
@@ -542,8 +547,6 @@ namespace RHI::Debug
     {
         std::string out = "ShaderBinding{ type: ";
         out += ToString(ci.type);
-        out += ", access: ";
-        out += ToString(ci.access);
         out += ", arrayCount: ";
         out += std::to_string(ci.arrayCount);
         out += ", stages: ";

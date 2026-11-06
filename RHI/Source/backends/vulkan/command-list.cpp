@@ -423,10 +423,10 @@ namespace RHI::Vulkan
             auto [srcStageMask, srcAccessMask, srcLayout, srcQueueFamilyIndex] = ConvertBarrierState(imageBarrier.srcState);
             auto [dstStageMask, dstAccessMask, dstLayout, dstQueueFamilyIndex] = ConvertBarrierState(imageBarrier.dstState);
 
-            // A default (All()) subresource means "the whole image"; resolve it to the image's
+            // A default subresource means "the whole image"; resolve it to the image's
             // actual range so the barrier carries real mip/array counts.
             ImageSubresourceRange subresource = imageBarrier.subresource;
-            if (subresource == ImageSubresourceRange::All())
+            if (subresource == ImageSubresourceRange{})
                 subresource = image->subresources;
 
             vimageBarriers.push_back({
@@ -492,16 +492,16 @@ namespace RHI::Vulkan
 
         for (const auto& colorAttachment : beginInfo.colorAttachments)
         {
-            auto colorImage = (IImage*)(colorAttachment.view);
-            auto resolveView = colorAttachment.resolveView ? (IImage*)(colorAttachment.resolveView) : nullptr;
+            auto colorView = (IImageView*)(colorAttachment.view);
+            auto resolveView = (IImageView*)(colorAttachment.resolveView);
             colorAttachments.push_back({
                 .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                 .pNext = nullptr,
-                .imageView = colorImage->viewHandle,
+                .imageView = colorView->handle,
                 .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 .resolveMode = ConvertResolveMode(colorAttachment.resolveMode),
-                .resolveImageView = resolveView ? resolveView->viewHandle : VK_NULL_HANDLE,
-                .resolveImageLayout = resolveView ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                .resolveImageView = resolveView ? resolveView->handle : VK_NULL_HANDLE,
+                .resolveImageLayout = resolveView ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
                 .loadOp = ConvertLoadOp(colorAttachment.loadOp),
                 .storeOp = ConvertStoreOp(colorAttachment.storeOp),
                 .clearValue = {colorAttachment.clearValue.f32.r, colorAttachment.clearValue.f32.g, colorAttachment.clearValue.f32.b, colorAttachment.clearValue.f32.a},
@@ -510,14 +510,15 @@ namespace RHI::Vulkan
 
         if (beginInfo.depthStencilAttachment.view)
         {
-            auto image = (IImage*)(beginInfo.depthStencilAttachment.view);
+            // The view's aspects decide what gets attached, so a depth-only view of a depth-stencil image attaches only depth.
+            auto view = (IImageView*)(beginInfo.depthStencilAttachment.view);
 
-            if (image->subresources.imageAspects & ImageAspect::Depth)
+            if (view->subresource.imageAspects & ImageAspect::Depth)
             {
                 depthAttachment = VkRenderingAttachmentInfo{
                     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                     .pNext = nullptr,
-                    .imageView = image->viewHandle,
+                    .imageView = view->handle,
                     .imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                     .resolveMode = VK_RESOLVE_MODE_NONE,
                     .resolveImageView = VK_NULL_HANDLE,
@@ -528,12 +529,12 @@ namespace RHI::Vulkan
                 };
             }
 
-            if (image->subresources.imageAspects & ImageAspect::Stencil)
+            if (view->subresource.imageAspects & ImageAspect::Stencil)
             {
                 stencilAttachment = VkRenderingAttachmentInfo{
                     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                     .pNext = nullptr,
-                    .imageView = image->viewHandle,
+                    .imageView = view->handle,
                     .imageLayout = VK_IMAGE_LAYOUT_STENCIL_ATTACHMENT_OPTIMAL,
                     .resolveMode = VK_RESOLVE_MODE_NONE,
                     .resolveImageView = VK_NULL_HANDLE,
@@ -543,7 +544,7 @@ namespace RHI::Vulkan
                     .clearValue = {.depthStencil = {.depth = beginInfo.depthStencilAttachment.clearValue.depthValue, .stencil = beginInfo.depthStencilAttachment.clearValue.stencilValue}},
                 };
             }
-            if ((image->subresources.imageAspects & ImageAspect::DepthStencil) == ImageAspect::DepthStencil)
+            if ((view->subresource.imageAspects & ImageAspect::DepthStencil) == ImageAspect::DepthStencil)
             {
                 depthAttachment->imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
                 stencilAttachment->imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -639,140 +640,20 @@ namespace RHI::Vulkan
         IPipelineLayout*  pipelineLayout = (IPipelineLayout*)self->pipelineLayout;
         IBindGroupLayout* groupLayout    = pipelineLayout->bindGroupLayouts[firstGroup];
 
-        // Descriptors are pushed in fixed-size batches out of stack storage, one push per batch.
         for (const BindGroupUpdateInfo& updateInfo : updateInfos)
         {
-            for (const BindGroupBuffersUpdateInfo& update : updateInfo.buffers)
+            ForEachDescriptorWrite(groupLayout, VK_NULL_HANDLE, updateInfo, [&](TL::Span<const VkWriteDescriptorSet> writes)
             {
-                const VkDescriptorType descriptorType = ConvertDescriptorType(groupLayout->GetBinding(update.dstBinding).type);
-                for (size_t first = 0; first < update.buffers.size(); first += Limits::DescriptorBatch)
-                {
-                    const size_t           count = (std::min)(Limits::DescriptorBatch, update.buffers.size() - first);
-                    VkDescriptorBufferInfo infos[Limits::DescriptorBatch];
-                    for (size_t i = 0; i < count; ++i)
-                    {
-                        const BufferBindingInfo& binding = update.buffers[first + i];
-                        const auto*              buffer  = static_cast<const IBuffer*>(binding.buffer);
-                        infos[i] = {
-                            .buffer = buffer->handle,
-                            .offset = binding.offset,
-                            .range  = binding.range == RemainingSize ? VK_WHOLE_SIZE : binding.range,
-                        };
-                    }
-                    const VkWriteDescriptorSet write{
-                        .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                        .dstBinding      = update.dstBinding,
-                        .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                        .descriptorCount = static_cast<uint32_t>(count),
-                        .descriptorType  = descriptorType,
-                        .pBufferInfo     = infos,
-                    };
-                    const VkPushDescriptorSetInfo pushInfo{
-                        .sType                = VK_STRUCTURE_TYPE_PUSH_DESCRIPTOR_SET_INFO_KHR,
-                        .stageFlags           = VK_SHADER_STAGE_ALL,
-                        .layout               = pipelineLayout->handle,
-                        .set                  = firstGroup,
-                        .descriptorWriteCount = 1,
-                        .pDescriptorWrites    = &write,
-                    };
-                    vkCmdPushDescriptorSet2KHR(self->commandBuffer, &pushInfo);
-                }
-            }
-
-            for (const BindGroupImagesUpdateInfo& update : updateInfo.images)
-            {
-                const bool storage = groupLayout->GetBinding(update.dstBinding).type == BindingType::StorageImage;
-                for (size_t first = 0; first < update.images.size(); first += Limits::DescriptorBatch)
-                {
-                    const size_t          count = (std::min)(Limits::DescriptorBatch, update.images.size() - first);
-                    VkDescriptorImageInfo infos[Limits::DescriptorBatch];
-                    for (size_t i = 0; i < count; ++i)
-                    {
-                        const auto* image = static_cast<const IImage*>(update.images[first + i]);
-                        infos[i] = {
-                            .sampler     = VK_NULL_HANDLE,
-                            .imageView   = image->viewHandle,
-                            .imageLayout = storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                        };
-                    }
-                    const VkWriteDescriptorSet write{
-                        .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                        .dstBinding      = update.dstBinding,
-                        .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                        .descriptorCount = static_cast<uint32_t>(count),
-                        .descriptorType  = storage ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-                        .pImageInfo      = infos,
-                    };
-                    const VkPushDescriptorSetInfo pushInfo{
-                        .sType                = VK_STRUCTURE_TYPE_PUSH_DESCRIPTOR_SET_INFO_KHR,
-                        .stageFlags           = VK_SHADER_STAGE_ALL,
-                        .layout               = pipelineLayout->handle,
-                        .set                  = firstGroup,
-                        .descriptorWriteCount = 1,
-                        .pDescriptorWrites    = &write,
-                    };
-                    vkCmdPushDescriptorSet2KHR(self->commandBuffer, &pushInfo);
-                }
-            }
-
-            for (const BindGroupSamplersUpdateInfo& update : updateInfo.samplers)
-            {
-                for (size_t first = 0; first < update.samplers.size(); first += Limits::DescriptorBatch)
-                {
-                    const size_t          count = (std::min)(Limits::DescriptorBatch, update.samplers.size() - first);
-                    VkDescriptorImageInfo infos[Limits::DescriptorBatch];
-                    for (size_t i = 0; i < count; ++i)
-                    {
-                        const auto* sampler = static_cast<const ISampler*>(update.samplers[first + i]);
-                        infos[i]            = {.sampler = sampler->handle};
-                    }
-                    const VkWriteDescriptorSet write{
-                        .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                        .dstBinding      = update.dstBinding,
-                        .dstArrayElement = update.dstArrayElement + static_cast<uint32_t>(first),
-                        .descriptorCount = static_cast<uint32_t>(count),
-                        .descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER,
-                        .pImageInfo      = infos,
-                    };
-                    const VkPushDescriptorSetInfo pushInfo{
-                        .sType                = VK_STRUCTURE_TYPE_PUSH_DESCRIPTOR_SET_INFO_KHR,
-                        .stageFlags           = VK_SHADER_STAGE_ALL,
-                        .layout               = pipelineLayout->handle,
-                        .set                  = firstGroup,
-                        .descriptorWriteCount = 1,
-                        .pDescriptorWrites    = &write,
-                    };
-                    vkCmdPushDescriptorSet2KHR(self->commandBuffer, &pushInfo);
-                }
-            }
-
-            for (const BindGroupAccelerationStructureBindingInfo& update : updateInfo.accelerationStructures)
-            {
-                const VkAccelerationStructureKHR handle = static_cast<const IAccelerationStructure*>(update.accelerationStructure)->handle;
-
-                const VkWriteDescriptorSetAccelerationStructureKHR accelerationInfo{
-                    .sType                      = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-                    .accelerationStructureCount = 1,
-                    .pAccelerationStructures    = &handle,
-                };
-                const VkWriteDescriptorSet write{
-                    .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .pNext           = &accelerationInfo,
-                    .dstBinding      = update.dstBinding,
-                    .dstArrayElement = update.dstArrayElement,
-                    .descriptorCount = 1,
-                    .descriptorType  = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-                };
                 const VkPushDescriptorSetInfo pushInfo{
                     .sType                = VK_STRUCTURE_TYPE_PUSH_DESCRIPTOR_SET_INFO_KHR,
                     .stageFlags           = VK_SHADER_STAGE_ALL,
                     .layout               = pipelineLayout->handle,
                     .set                  = firstGroup,
-                    .descriptorWriteCount = 1,
-                    .pDescriptorWrites    = &write,
+                    .descriptorWriteCount = static_cast<uint32_t>(writes.size()),
+                    .pDescriptorWrites    = writes.data(),
                 };
                 vkCmdPushDescriptorSet2KHR(self->commandBuffer, &pushInfo);
-            }
+            });
         }
     }
 
@@ -1239,9 +1120,9 @@ namespace RHI::Vulkan
         TL_UNREACHABLE();
     }
 
-    void cmdClearBuffer(ICommandList* self, Buffer* dst, size_t offset, size_t size)
+    void cmdClearBuffer(ICommandList* self, const BufferBindingInfo& buffer)
     {
-        vkCmdFillBuffer(self->commandBuffer, ((IBuffer*)dst)->handle, offset, size, 0);
+        vkCmdFillBuffer(self->commandBuffer, ((IBuffer*)buffer.buffer)->handle, buffer.offset, buffer.range == 0 ? VK_WHOLE_SIZE : buffer.range, 0);
     }
 
     void cmdWriteAccelerationStructuresSizes(ICommandList* self, TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* _queryPool, uint32_t queryPoolOffset)

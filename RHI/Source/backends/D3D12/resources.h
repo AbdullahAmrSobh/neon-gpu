@@ -123,16 +123,24 @@ namespace RHI::D3D12
         using Image::Image;
 
         void Init(IDevice* device, const ImageCreateInfo& createInfo);
-        void Init(IDevice* device, const ImageViewCreateInfo& createInfo);
         void Shutdown(IDevice* device);
 
         ID3D12Resource* m_resource = nullptr;
         D3D12MA::Allocation* m_allocation = nullptr;
+        bool m_ownsResource = false;
+    };
+
+    struct IImageView : ImageView
+    {
+        using ImageView::ImageView;
+
+        void Init(IDevice* device, const ImageViewCreateInfo& createInfo);
+        void Shutdown(IDevice* device);
+
         D3D12_CPU_DESCRIPTOR_HANDLE m_rtv = {};
         D3D12_CPU_DESCRIPTOR_HANDLE m_dsv = {};
         D3D12_CPU_DESCRIPTOR_HANDLE m_srv = {};
         D3D12_CPU_DESCRIPTOR_HANDLE m_uav = {};
-        bool m_ownsResource = false;
     };
 
     struct ISampler : Sampler

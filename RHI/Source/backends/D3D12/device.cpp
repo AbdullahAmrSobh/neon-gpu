@@ -133,17 +133,21 @@ namespace RHI::D3D12
 
     void bufferUnmap(IDevice* self, Buffer* buffer) {}
 
+    void bufferFlush(IDevice* self, Buffer* buffer, uint64_t offset, uint64_t sizeBytes) {}
+
     Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
     {
         return nullptr;
     }
 
-    Image* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
+    void destroyImage(IDevice* self, Image* handle) {}
+
+    ImageView* createImageView(IDevice* self, const ImageViewCreateInfo& createInfo)
     {
         return nullptr;
     }
 
-    void destroyImage(IDevice* self, Image* handle) {}
+    void destroyImageView(IDevice* self, ImageView* handle) {}
 
     Sampler* createSampler(IDevice* self, const SamplerCreateInfo& createInfo)
     {

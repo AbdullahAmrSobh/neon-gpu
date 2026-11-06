@@ -112,12 +112,6 @@ namespace RHI
         return info;
     }
 
-    uint32_t GetFormatByteSize(Format format)
-    {
-        ZoneScopedC(TracyZoneColor);
-        return GetFormatInfo(format).bytesPerBlock;
-    }
-
     void Queue::BeginAnnotation(const char* name, uint32_t bgra)
     {
         ZoneScopedC(TracyZoneColor);
@@ -188,12 +182,6 @@ namespace RHI
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGarbageCollect((::Impl::IDevice*)this, 0);
-    }
-
-    uint64_t Device::GarbageCollect(uint64_t graphicsTimeline)
-    {
-        (void)graphicsTimeline;
-        return GarbageCollect();
     }
 
     uint64_t Device::GetNativeHandle(NativeHandleType type, uint64_t handle)
@@ -340,18 +328,24 @@ namespace RHI
         ::Impl::bufferUnmap((::Impl::IDevice*)this, buffer);
     }
 
-    void Device::mappedBufferReadMappedRanges(DeviceMemoryPtr* dst, void* src, size_t size)
+    void Device::FlushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
     {
         ZoneScopedC(TracyZoneColor);
-        if (dst && *dst && src && size)
-            std::memcpy(*dst, src, size);
+        ::Impl::bufferFlush((::Impl::IDevice*)this, buffer, offset, sizeBytes);
     }
 
-    void Device::mappedBufferWriteMappedRanges(void* dst, const DeviceMemoryPtr* src, size_t size)
+    void Device::mappedBufferWriteMappedRanges(DeviceMemoryPtr dst, const void* src, size_t size)
     {
         ZoneScopedC(TracyZoneColor);
-        if (dst && src && *src && size)
-            std::memcpy(dst, *src, size);
+        if (dst && src && size)
+            std::memcpy(dst, src, size);
+    }
+
+    void Device::mappedBufferReadMappedRanges(void* dst, DeviceMemoryPtr src, size_t size)
+    {
+        ZoneScopedC(TracyZoneColor);
+        if (dst && src && size)
+            std::memcpy(dst, src, size);
     }
 
     Image* Device::CreateImage(const ImageCreateInfo& createInfo)
@@ -360,16 +354,22 @@ namespace RHI
         return ::Impl::createImage((::Impl::IDevice*)this, createInfo);
     }
 
-    Image* Device::CreateImageView(const ImageViewCreateInfo& createInfo)
+    void Device::DestroyImage(Image* handle)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::destroyImage((::Impl::IDevice*)this, handle);
+    }
+
+    ImageView* Device::CreateImageView(const ImageViewCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createImageView((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyImage(Image* handle)
+    void Device::DestroyImageView(ImageView* handle)
     {
         ZoneScopedC(TracyZoneColor);
-        ::Impl::destroyImage((::Impl::IDevice*)this, handle);
+        ::Impl::destroyImageView((::Impl::IDevice*)this, handle);
     }
 
     Sampler* Device::CreateSampler(const SamplerCreateInfo& createInfo)
@@ -756,10 +756,10 @@ namespace RHI
         ::Impl::cmdCopyMicromap((::Impl::ICommandList*)this, dst, src, copyMode);
     }
 
-    void CommandList::ClearBuffer(Buffer* dst, size_t offset, size_t size)
+    void CommandList::ClearBuffer(const BufferBindingInfo& buffer)
     {
         ZoneScopedC(TracyZoneColor);
-        ::Impl::cmdClearBuffer((::Impl::ICommandList*)this, dst, offset, size);
+        ::Impl::cmdClearBuffer((::Impl::ICommandList*)this, buffer);
     }
 
     void CommandList::BuildTlas(TL::Span<const TlasBuildInfo> buildInfos)

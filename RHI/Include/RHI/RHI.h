@@ -2,14 +2,9 @@
 
 #include "RHI/Export.hpp"
 
-#include <TL/Span.hpp>
+#include <TL/Block.hpp>
 #include <TL/Flags.hpp>
-#include <TL/Compiler.hpp>
 #include <TL/Containers/InlineVector.hpp>
-#include <TL/Containers/String.hpp>
-#include <TL/Containers/StringView.hpp>
-
-#include <atomic>
 
 namespace RHI
 {
@@ -17,6 +12,24 @@ namespace RHI
     class Device;
     class CommandPool;
     class CommandList;
+
+    // Each backend derives its implementation from these (Buffer <- IBuffer, ...).
+    struct Fence {};
+    struct BindGroupLayout {};
+    struct BindGroup {};
+    struct Buffer {};
+    struct Image {};
+    struct ImageView {};
+    struct Sampler {};
+    struct ShaderModule {};
+    struct PipelineLayout {};
+    struct GraphicsPipeline {};
+    struct ComputePipeline {};
+    struct RayTracingPipeline {};
+    struct AccelerationStructure {};
+    struct Micromap {};
+    struct QueryPool {};
+    struct Swapchain {};
 
     static constexpr uint64_t RemainingSize     = UINT64_MAX;
     static constexpr uint32_t BindlessArraySize = UINT32_MAX;
@@ -598,63 +611,6 @@ namespace RHI
         FifoRelaxed = 1 << 2,
         Mailbox     = 1 << 3,
     };
-
-    struct ResourceBase
-    {
-        ResourceBase() = default;
-
-        ResourceBase(TL::StringView name)
-            : m_name(name)
-        {
-        }
-
-        const TL::String& getName() const noexcept
-        {
-            return m_name;
-        }
-
-        void addRef() const noexcept
-        {
-            m_refCount.fetch_add(1, std::memory_order_relaxed);
-        }
-
-        bool release() const noexcept
-        {
-            uint32_t prev = m_refCount.fetch_sub(1, std::memory_order_acq_rel);
-            return prev == 1;
-        }
-
-        uint32_t getRefCount() const noexcept
-        {
-            return m_refCount.load(std::memory_order_relaxed);
-        }
-
-    private:
-        TL::String                    m_name;
-        mutable std::atomic<uint16_t> m_refCount{1};
-    };
-
-#define RHI_DEFINE_HANDLE(X)              \
-    struct X : ResourceBase               \
-    {                                     \
-        using ResourceBase::ResourceBase; \
-    };
-    RHI_DEFINE_HANDLE(Fence);
-    RHI_DEFINE_HANDLE(BindGroupLayout);
-    RHI_DEFINE_HANDLE(BindGroup);
-    RHI_DEFINE_HANDLE(Buffer);
-    RHI_DEFINE_HANDLE(Image);
-    RHI_DEFINE_HANDLE(ImageView);
-    RHI_DEFINE_HANDLE(Sampler);
-    RHI_DEFINE_HANDLE(ShaderModule);
-    RHI_DEFINE_HANDLE(PipelineLayout);
-    RHI_DEFINE_HANDLE(GraphicsPipeline);
-    RHI_DEFINE_HANDLE(ComputePipeline);
-    RHI_DEFINE_HANDLE(RayTracingPipeline);
-    RHI_DEFINE_HANDLE(AccelerationStructure);
-    RHI_DEFINE_HANDLE(Micromap);
-    RHI_DEFINE_HANDLE(QueryPool);
-    RHI_DEFINE_HANDLE(Swapchain);
 
     // Device
 
@@ -1396,9 +1352,10 @@ namespace RHI
 
         void                           FlushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
 
-        // Faster than memcpy on webassembly
-        void                           mappedBufferWriteMappedRanges(DeviceMemoryPtr dst, const void* src, size_t size);
-        void                           mappedBufferReadMappedRanges(void* dst, DeviceMemoryPtr src, size_t size);
+        // Copy into/out of a range of `buffer` mapped by MapBuffer; `offset` is from the buffer start. Prefer these over
+        // writing through the mapped pointer: WebGPU copies straight into the mapping instead of a CPU-side copy.
+        void                           WriteMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size);
+        void                           ReadMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size);
 
         // Image
         Image*                         CreateImage(const ImageCreateInfo& createInfo);

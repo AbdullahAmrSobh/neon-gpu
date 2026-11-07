@@ -1,19 +1,17 @@
 #include "RHI/RHI.h"
 
 #if RHI_COMPILE_BACKEND_VULKAN
-    #include "backends/vulkan/device.h"
+    #include "backends/vulkan.inl"
 namespace Impl = RHI::Vulkan;
 #elif RHI_COMPILE_BACKEND_D3D12
-    #include <backends/D3D12/device.h>
+    #include "backends/d3d12.inl"
 namespace Impl = RHI::D3D12;
 #elif RHI_COMPILE_BACKEND_WEBGPU
-    #include "backends/webgpu/device.h"
+    #include "backends/webgpu.inl"
 namespace Impl = RHI::WebGPU;
 #else
     #error "No RHI backend selected"
 #endif
-
-#include <cstring>
 
 #include <tracy/Tracy.hpp>
 
@@ -334,18 +332,16 @@ namespace RHI
         ::Impl::bufferFlush((::Impl::IDevice*)this, buffer, offset, sizeBytes);
     }
 
-    void Device::mappedBufferWriteMappedRanges(DeviceMemoryPtr dst, const void* src, size_t size)
+    void Device::WriteMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size)
     {
         ZoneScopedC(TracyZoneColor);
-        if (dst && src && size)
-            std::memcpy(dst, src, size);
+        ::Impl::bufferWriteMapped((::Impl::IDevice*)this, buffer, offset, src, size);
     }
 
-    void Device::mappedBufferReadMappedRanges(void* dst, DeviceMemoryPtr src, size_t size)
+    void Device::ReadMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size)
     {
         ZoneScopedC(TracyZoneColor);
-        if (dst && src && size)
-            std::memcpy(dst, src, size);
+        ::Impl::bufferReadMapped((::Impl::IDevice*)this, buffer, offset, dst, size);
     }
 
     Image* Device::CreateImage(const ImageCreateInfo& createInfo)

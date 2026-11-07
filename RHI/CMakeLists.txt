@@ -1,13 +1,5 @@
 set(RHI_BACKEND_VULKAN_SOURCES
-    # Headers
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/common.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/device.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/resources.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/command-list.h
-    # Sources
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/device.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/resources.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/Vulkan/command-list.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/vulkan.inl
 )
 set(RHI_BACKEND_VULKAN_LIBRARIES
     volk
@@ -22,27 +14,11 @@ set(RHI_BACKEND_VULKAN_COMPILE_DEFINITIONS
 )
 
 set(RHI_BACKEND_WEBGPU_SOURCES
-    # Headers
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/common.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/device.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/resources.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/command-list.h
-    # Sources
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/device.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/resources.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu/command-list.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu.inl
 )
 
 set(RHI_BACKEND_D3D12_SOURCES
-    # Headers
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/common.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/device.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/resources.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/command-list.h
-    # Sources
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/device.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/resources.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/D3D12/command-list.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/d3d12.inl
 )
 set(RHI_BACKEND_D3D12_LIBRARIES
     D3D12MemoryAllocator

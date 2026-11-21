@@ -323,17 +323,17 @@ namespace RHI::Vulkan
     struct IBindGroup;
     struct IBindGroupLayout;
 
-    inline static VkExtent2D _convertExtent2D(ImageSize2D size)
+    inline static VkExtent2D _convertExtent2D(Size2D size)
     {
         return {size.width, size.height};
     }
 
-    inline static VkExtent3D _convertExtent3D(ImageSize3D size)
+    inline static VkExtent3D _convertExtent3D(Size3D size)
     {
         return {size.width, size.height, size.depth};
     }
 
-    inline static VkOffset3D _convertOffset3D(ImageOffset3D offset)
+    inline static VkOffset3D _convertOffset3D(Offset3D offset)
     {
         return {offset.x, offset.y, offset.z};
     }
@@ -431,7 +431,7 @@ namespace RHI::Vulkan
         ImageType type;
 
         // TODO: the following should be removed
-        ImageSize3D size;
+        Size3D size;
         Format format;
         ImageSubresourceRange subresources;
     };
@@ -3369,12 +3369,10 @@ namespace RHI::Vulkan
         return output;
     }
 
-    inline static ResultCode swapchainConfigure(IDevice* self, Swapchain* _swapchain, const SwapchainConfigureInfo& configInfo)
+    inline static SwapchainResult swapchainConfigure(IDevice* self, Swapchain* _swapchain, const SwapchainConfigureInfo& configInfo)
     {
         auto* swapchain = (ISwapchain*)_swapchain;
         TL_ASSERT(configInfo.imageCount <= swapchain->MaxImageCount, "Swapchain returned more images than supported.");
-
-        swapchain->m_configuration = configInfo;
 
         // Query surface capabilities
         VkSurfaceCapabilitiesKHR surfaceCaps;
@@ -3410,8 +3408,6 @@ namespace RHI::Vulkan
                 surfaceCaps.minImageCount,
                 surfaceCaps.maxImageCount);
         }
-        swapchain->m_configuration.imageCount = imageCount;
-        swapchain->m_configuration.size = {extent.width, extent.height};
 
         // Select surface format
         VkSurfaceFormatKHR surfaceFormat{};
@@ -3424,7 +3420,7 @@ namespace RHI::Vulkan
             surfaceFormats.resize(formatCount);
             VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(self->m_physicalDevice, swapchain->m_surface, &formatCount, surfaceFormats.data()));
 
-            VkFormat desiredFormat = _convertFormat(swapchain->m_configuration.format);
+            VkFormat desiredFormat = _convertFormat(configInfo.format);
             bool found = false;
             for (const auto& currSurfaceFormat : surfaceFormats)
             {
@@ -3448,17 +3444,34 @@ namespace RHI::Vulkan
             .imageColorSpace = surfaceFormat.colorSpace,
             .imageExtent = extent,
             .imageArrayLayers = 1,
-            .imageUsage = _convertImageUsageFlags(swapchain->m_configuration.imageUsage),
+            .imageUsage = imageUsage,
             .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
             .queueFamilyIndexCount = 0,
             .pQueueFamilyIndices = nullptr,
             .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
-            .compositeAlpha = _convertToAlphaMode(swapchain->m_configuration.alphaMode),
-            .presentMode = _convertToPresentMode(swapchain->m_configuration.presentMode),
+            .compositeAlpha = _convertToAlphaMode(configInfo.alphaMode),
+            .presentMode = _convertToPresentMode(configInfo.presentMode),
             .clipped = VK_TRUE,
             .oldSwapchain = swapchain->m_swapchain,
         };
-        VK_CHECK(vkCreateSwapchainKHR(self->m_device, &createInfo, nullptr, &swapchain->m_swapchain));
+        VkSwapchainKHR newSwapchain = VK_NULL_HANDLE;
+        if (VkResult result = vkCreateSwapchainKHR(self->m_device, &createInfo, nullptr, &newSwapchain); result != VK_SUCCESS)
+        {
+            TL::LogError("Failed to create swapchain (result: {})", _resultToString(result));
+            switch (result)
+            {
+            case VK_ERROR_OUT_OF_DATE_KHR:      return SwapchainResult::ErrorOutOfDate;
+            case VK_ERROR_SURFACE_LOST_KHR:     return SwapchainResult::ErrorSurfaceLost;
+            case VK_ERROR_DEVICE_LOST:          return SwapchainResult::ErrorDeviceLost;
+            case VK_ERROR_OUT_OF_HOST_MEMORY:
+            case VK_ERROR_OUT_OF_DEVICE_MEMORY: return SwapchainResult::ErrorOutOfMemory;
+            default:                            return SwapchainResult::ErrorUnknown;
+            }
+        }
+        swapchain->m_swapchain = newSwapchain;
+        swapchain->m_configuration = configInfo;
+        swapchain->m_configuration.imageCount = imageCount;
+        swapchain->m_configuration.size = {extent.width, extent.height};
 
         if (!swapchain->m_name.empty())
             self->_setDebugName(VK_OBJECT_TYPE_SWAPCHAIN_KHR, (uint64_t)swapchain->m_swapchain, swapchain->m_name);
@@ -3506,14 +3519,15 @@ namespace RHI::Vulkan
         }
 
         swapchain->m_imageAcquired = false;
-        return ResultCode::Success;
+        return SwapchainResult::Success;
     }
 
-    inline static ResultCode swapchainResize(IDevice* self, Swapchain* _swapchain, const ImageSize2D& size)
+    inline static SwapchainResult swapchainResize(IDevice* self, Swapchain* _swapchain, const Size2D& size)
     {
         auto* swapchain = (ISwapchain*)_swapchain;
-        swapchain->m_configuration.size = size;
-        return swapchainConfigure(self, swapchain, swapchain->m_configuration);
+        SwapchainConfigureInfo resized = swapchain->m_configuration;
+        resized.size = size;
+        return swapchainConfigure(self, swapchain, resized);
     }
 
     inline static VkResult _swapchainAcquireNextImage(IDevice* self, Swapchain* _swapchain)
@@ -4472,7 +4486,7 @@ namespace RHI::Vulkan
         vkCmdCopyBuffer(self->commandBuffer, src->handle, dst->handle, 1, &bufferCopy);
     }
 
-    inline static void cmdCopyImage(ICommandList* self, const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const ImageSize3D& size)
+    inline static void cmdCopyImage(ICommandList* self, const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
     {
         auto src = (const IImage*)(srcImage.image);
         auto dst = (const IImage*)(dstImage.image);

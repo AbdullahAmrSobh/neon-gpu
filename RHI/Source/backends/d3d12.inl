@@ -391,14 +391,14 @@ namespace RHI::D3D12
         return {};
     }
 
-    inline static ResultCode swapchainResize(IDevice* self, Swapchain* swapchain, const ImageSize2D& size)
+    inline static SwapchainResult swapchainResize(IDevice* self, Swapchain* swapchain, const Size2D& size)
     {
-        return ResultCode::ErrorUnknown;
+        return SwapchainResult::ErrorUnknown;
     }
 
-    inline static ResultCode swapchainConfigure(IDevice* self, Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
+    inline static SwapchainResult swapchainConfigure(IDevice* self, Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
     {
-        return ResultCode::ErrorUnknown;
+        return SwapchainResult::ErrorUnknown;
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -482,7 +482,7 @@ namespace RHI::D3D12
 
     inline static void cmdCopyBuffer(ICommandList*, const Buffer*, uint64_t, const Buffer*, uint64_t, uint64_t) {}
 
-    inline static void cmdCopyImage(ICommandList*, const ImageCopyInfo&, const ImageCopyInfo&, const ImageSize3D&) {}
+    inline static void cmdCopyImage(ICommandList*, const ImageCopyInfo&, const ImageCopyInfo&, const Size3D&) {}
 
     inline static void cmdCopyImageToBuffer(ICommandList*, const ImageCopyInfo&, const ImageMemoryLayout&, const Buffer*) {}
 

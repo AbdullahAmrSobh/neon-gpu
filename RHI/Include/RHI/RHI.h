@@ -41,37 +41,6 @@ namespace RHI
     using BufferAddress   = uint64_t;
     using DeviceSize      = uint64_t;
 
-    // Result
-
-    // TODO: Break this down to more granular enums
-    // e.g. memory allocation results, sync result, swapchain results
-    enum class TL_NODISCARD ResultCode
-    {
-        Success,
-        SuccessSuboptimal,
-        ErrorUnknown,
-        ErrorOutOfMemory,
-        ErrorDeviceOutOfMemory,
-        ErrorAllocationFailed,
-        ErrorPoolOutOfMemory,
-        ErrorDeviceRemoved,
-        ErrorInvalidArguments,
-        ErrorTimeout,
-        ErrorOutdated,
-        ErrorSurfaceLost,
-        ErrorDeviceLost,
-    };
-
-    inline constexpr bool IsSuccess(ResultCode result)
-    {
-        return result == ResultCode::Success || result == ResultCode::SuccessSuboptimal;
-    }
-
-    inline constexpr bool IsError(ResultCode result)
-    {
-        return !IsSuccess(result);
-    }
-
     // Device
 
     enum class BackendType
@@ -769,40 +738,38 @@ namespace RHI
 
     struct BufferSubregion
     {
-        size_t offset = 0;
-        size_t size   = static_cast<size_t>(RemainingSize); // TODO: Fix casts here
+        DeviceSize offset = 0;
+        DeviceSize size   = RemainingSize;
     };
 
     // Images & samplers
 
-    // TODO: Rename to SizexD and OffsetXD
-
-    struct ImageOffset2D
+    struct Offset2D
     {
         int32_t x = 0;
         int32_t y = 0;
     };
 
-    struct ImageOffset3D
+    struct Offset3D
     {
         int32_t x = 0;
         int32_t y = 0;
         int32_t z = 0;
     };
 
-    struct ImageSize2D
+    struct Size2D
     {
         uint32_t width  = 1;
         uint32_t height = 1;
     };
 
-    struct ImageSize3D
+    struct Size3D
     {
         uint32_t width  = 1;
         uint32_t height = 1;
         uint32_t depth  = 1;
 
-        bool     operator==(const ImageSize3D& other) const = default;
+        bool     operator==(const Size3D& other) const = default;
     };
 
     struct ComponentMapping
@@ -829,7 +796,7 @@ namespace RHI
         const char*           name        = nullptr;
         TL::Flags<ImageUsage> usageFlags  = ImageUsage::None;
         ImageType             type        = ImageType::None;
-        ImageSize3D           size        = {};
+        Size3D                size        = {};
         Format                format      = Format::Unknown;
         SampleCount           sampleCount = SampleCount::Samples1;
         uint32_t              mipLevels   = 1;
@@ -1196,8 +1163,8 @@ namespace RHI
 
     struct RenderPassBeginInfo
     {
-        ImageSize2D                     size                   = {};
-        ImageOffset2D                   offset                 = {};
+        Size2D                          size                   = {};
+        Offset2D                        offset                 = {};
         TL::Span<const ColorAttachment> colorAttachments       = {};
         DepthStencilAttachment          depthStencilAttachment = {};
     };
@@ -1211,11 +1178,11 @@ namespace RHI
 
     struct ImageCopyInfo
     {
-        Image*        image      = nullptr;
-        uint32_t      mipLevel   = 0;
-        uint32_t      arrayLayer = 0;
-        ImageOffset3D offset     = {};
-        ImageAspect   aspect     = ImageAspect::All;
+        Image*      image      = nullptr;
+        uint32_t    mipLevel   = 0;
+        uint32_t    arrayLayer = 0;
+        Offset3D    offset     = {};
+        ImageAspect aspect     = ImageAspect::All;
     };
 
     // Commands
@@ -1262,7 +1229,7 @@ namespace RHI
 
     struct SwapchainConfigureInfo
     {
-        ImageSize2D           size        = {};
+        Size2D                size        = {};
         uint32_t              imageCount  = 0;
         TL::Flags<ImageUsage> imageUsage  = {};
         Format                format      = Format::Unknown;
@@ -1272,8 +1239,8 @@ namespace RHI
 
     struct SurfaceCapabilities
     {
-        ImageSize2D                     minImageSize;
-        ImageSize2D                     maxImageSize;
+        Size2D                          minImageSize;
+        Size2D                          maxImageSize;
         uint32_t                        minImageCount;
         uint32_t                        maxImageCount;
         TL::Flags<ImageUsage>           usages;
@@ -1287,6 +1254,16 @@ namespace RHI
         Image*     image = nullptr;
         ImageView* view  = nullptr; // Owned by the swapchain; retargeted on every acquire.
         Fence*     fence = nullptr;
+    };
+
+    enum class TL_NODISCARD SwapchainResult
+    {
+        Success,
+        ErrorOutOfDate,
+        ErrorSurfaceLost,
+        ErrorDeviceLost,
+        ErrorOutOfMemory,
+        ErrorUnknown,
     };
 
     class RHI_EXPORT Queue
@@ -1397,8 +1374,8 @@ namespace RHI
         uint32_t                       GetSwapchainImagesCount(Swapchain* swapchain);
         SwapchainAcquireResult         AcquireSwapchainImage(Swapchain* swapchain);
         SurfaceCapabilities            GetSwapchainSurfaceCapabilities(Swapchain* swapchain);
-        ResultCode                     ResizeSwapchain(Swapchain* swapchain, const ImageSize2D& size);
-        ResultCode                     ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo);
+        SwapchainResult                ResizeSwapchain(Swapchain* swapchain, const Size2D& size);
+        SwapchainResult                ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo);
     };
 
     class RHI_EXPORT CommandPool
@@ -1471,7 +1448,7 @@ namespace RHI
 
         // Copy
         void CopyBuffer(const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size);
-        void CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const ImageSize3D& size);
+        void CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size);
         void CopyImageToBuffer(const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer);
         void CopyBufferToImage(const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout);
         void CopyAccelerationStructure(AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode);

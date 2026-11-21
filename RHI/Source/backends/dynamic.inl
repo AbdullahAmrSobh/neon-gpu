@@ -87,8 +87,8 @@ namespace RHI::Dynamic
     define_rhi_pfn(swapchainGetImagesCount, uint32_t, Device*, Swapchain*);
     define_rhi_pfn(swapchainAcquireImage, SwapchainAcquireResult, Device*, Swapchain*);
     define_rhi_pfn(swapchainGetSurfaceCapabilities, SurfaceCapabilities, Device*, Swapchain*);
-    define_rhi_pfn(swapchainResize, ResultCode, Device*, Swapchain*, const ImageSize2D&);
-    define_rhi_pfn(swapchainConfigure, ResultCode, Device*, Swapchain*, const SwapchainConfigureInfo&);
+    define_rhi_pfn(swapchainResize, SwapchainResult, Device*, Swapchain*, const Size2D&);
+    define_rhi_pfn(swapchainConfigure, SwapchainResult, Device*, Swapchain*, const SwapchainConfigureInfo&);
     define_rhi_pfn(commandPoolReset, void, CommandPool*);
     define_rhi_pfn(commandPoolAllocate, CommandList*, CommandPool*);
     define_rhi_pfn(cmdBegin, void, CommandList*);
@@ -126,7 +126,7 @@ namespace RHI::Dynamic
     define_rhi_pfn(cmdDispatchRays, void, CommandList*, const DispatchRaysInfo&);
     define_rhi_pfn(cmdDispatchRaysIndirect, void, CommandList*, const BufferBindingInfo&);
     define_rhi_pfn(cmdCopyBuffer, void, CommandList*, const Buffer*, uint64_t, const Buffer*, uint64_t, uint64_t);
-    define_rhi_pfn(cmdCopyImage, void, CommandList*, const ImageCopyInfo&, const ImageCopyInfo&, const ImageSize3D&);
+    define_rhi_pfn(cmdCopyImage, void, CommandList*, const ImageCopyInfo&, const ImageCopyInfo&, const Size3D&);
     define_rhi_pfn(cmdCopyImageToBuffer, void, CommandList*, const ImageCopyInfo&, const ImageMemoryLayout&, const Buffer*);
     define_rhi_pfn(cmdCopyBufferToImage, void, CommandList*, const Buffer*, const ImageCopyInfo&, const ImageMemoryLayout&);
     define_rhi_pfn(cmdCopyAccelerationStructure, void, CommandList*, AccelerationStructure*, const AccelerationStructure*, CopyMode);

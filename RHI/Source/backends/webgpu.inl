@@ -96,7 +96,7 @@ namespace RHI::WebGPU
     {
         WGPUTexture handle = nullptr;
         bool ownsTexture = false; // False for the swapchain's surface texture, which is only released.
-        ImageSize3D size = {};
+        Size3D size = {};
         Format format = Format::Unknown;
         ImageType type = ImageType::None;
         uint32_t arrayCount = 1;
@@ -1542,7 +1542,7 @@ namespace RHI::WebGPU
         wgpuSurfaceGetCurrentTexture(swapchain->surface, &swapchain->surfaceTexture);
         swapchain->image.handle = swapchain->surfaceTexture.texture;
         swapchain->image.ownsTexture = false;
-        swapchain->image.size = ImageSize3D{swapchain->configuration.size.width, swapchain->configuration.size.height, 1};
+        swapchain->image.size = Size3D{swapchain->configuration.size.width, swapchain->configuration.size.height, 1};
         swapchain->image.format = swapchain->configuration.format;
         swapchain->image.type = ImageType::Image2D;
         swapchain->image.arrayCount = 1;
@@ -1616,7 +1616,7 @@ namespace RHI::WebGPU
         return result;
     }
 
-    inline static ResultCode swapchainConfigure(IDevice* self, Swapchain* _swapchain, const SwapchainConfigureInfo& configInfo)
+    inline static SwapchainResult swapchainConfigure(IDevice* self, Swapchain* _swapchain, const SwapchainConfigureInfo& configInfo)
     {
         auto* swapchain = (ISwapchain*)_swapchain;
         WGPUTextureFormat format = _convertFormat(configInfo.format);
@@ -1647,10 +1647,10 @@ namespace RHI::WebGPU
         };
         wgpuSurfaceConfigure(swapchain->surface, &surfaceConfig);
         swapchain->configuration = configInfo;
-        return ResultCode::Success;
+        return SwapchainResult::Success;
     }
 
-    inline static ResultCode swapchainResize(IDevice* self, Swapchain* _swapchain, const ImageSize2D& size)
+    inline static SwapchainResult swapchainResize(IDevice* self, Swapchain* _swapchain, const Size2D& size)
     {
         auto* swapchain = (ISwapchain*)_swapchain;
         SwapchainConfigureInfo resized = swapchain->configuration;
@@ -2059,7 +2059,7 @@ namespace RHI::WebGPU
         wgpuCommandEncoderCopyBufferToBuffer(self->encoder, source->handle, srcOffset, destination->handle, dstOffset, size);
     }
 
-    inline static void cmdCopyImage(ICommandList* self, const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const ImageSize3D& size)
+    inline static void cmdCopyImage(ICommandList* self, const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
     {
         WGPUTexelCopyTextureInfo source = _makeTextureCopy(srcImage);
         WGPUTexelCopyTextureInfo destination = _makeTextureCopy(dstImage);

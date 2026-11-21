@@ -491,13 +491,13 @@ namespace RHI
         return ::Impl::swapchainGetSurfaceCapabilities((::Impl::IDevice*)this, swapchain);
     }
 
-    ResultCode Device::ResizeSwapchain(Swapchain* swapchain, const ImageSize2D& size)
+    SwapchainResult Device::ResizeSwapchain(Swapchain* swapchain, const Size2D& size)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainResize((::Impl::IDevice*)this, swapchain, size);
     }
 
-    ResultCode Device::ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
+    SwapchainResult Device::ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainConfigure((::Impl::IDevice*)this, swapchain, configInfo);
@@ -725,7 +725,7 @@ namespace RHI
         ::Impl::cmdCopyBuffer((::Impl::ICommandList*)this, srcBuffer, srcOffset, dstBuffer, dstOffset, size);
     }
 
-    void CommandList::CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const ImageSize3D& size)
+    void CommandList::CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyImage((::Impl::ICommandList*)this, srcImage, dstImage, size);

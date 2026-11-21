@@ -30,7 +30,6 @@ endif()
 
 add_library(RHI STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/Include/RHI/RHI.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/Include/RHI/Reflect.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/RHI.cpp
     $<IF:$<BOOL:${RHI_BACKEND_DYNAMIC}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/dynamic.inl,>
     $<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/vulkan.inl,>

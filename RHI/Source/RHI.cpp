@@ -1,6 +1,9 @@
 #include "RHI/RHI.h"
 
-#if RHI_COMPILE_BACKEND_VULKAN
+#if RHI_COMPILE_BACKEND_DYNAMIC
+    #include "backends/dynamic.inl"
+namespace Impl = RHI::Dynamic;
+#elif RHI_COMPILE_BACKEND_VULKAN
     #include "backends/vulkan.inl"
 namespace Impl = RHI::Vulkan;
 #elif RHI_COMPILE_BACKEND_D3D12
@@ -146,10 +149,10 @@ namespace RHI
         ::Impl::queueWaitFence((::Impl::IQueue*)this, fence, value);
     }
 
-    Device* CreateDevice(BackendType /*backend*/, const ApplicationInfo& appInfo)
+    Device* CreateDevice(BackendType backend, const ApplicationInfo& appInfo)
     {
         ZoneScopedC(TracyZoneColor);
-        return ::Impl::createDevice(appInfo);
+        return ::Impl::createDevice(backend, appInfo);
     }
 
     void DestroyDevice(Device* device)
@@ -191,7 +194,7 @@ namespace RHI
     void Device::WaitIdle()
     {
         ZoneScopedC(TracyZoneColor);
-        ((::Impl::IDevice*)this)->WaitIdle();
+        ::Impl::deviceWaitIdle((::Impl::IDevice*)this);
     }
 
     Queue* Device::GetQueue(QueueType queueType)

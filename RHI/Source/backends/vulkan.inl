@@ -706,7 +706,6 @@ namespace RHI::Vulkan
 
         void _setDebugName(VkObjectType type, uint64_t handle, TL::StringView name) const;
 
-        void WaitIdle();
 
         // Internal accessor returning backend queue state directly (facade-free).
         IQueue* _getQueue(QueueType queueType) { return &m_queue[(uint32_t)queueType]; }
@@ -999,8 +998,9 @@ namespace RHI::Vulkan
 
     ///
 
-    inline static Device* createDevice(const ApplicationInfo& appInfo)
+    inline static Device* createDevice(BackendType, const ApplicationInfo& appInfo)
     {
+        TL::LogInfo("RHI: initializing Vulkan device");
         auto device = TL::constructFrom<IDevice>(TL::Context::getDefaultAllocator());
         ZoneScoped;
 
@@ -1578,11 +1578,6 @@ namespace RHI::Vulkan
             VK_CHECK(vkCreateDescriptorPool(device->m_device, &poolCI, nullptr, &device->m_descriptorPool));
         }
         return device;
-    }
-
-    void IDevice::WaitIdle()
-    {
-        vkDeviceWaitIdle(m_device);
     }
 
     inline static void destroyDevice(Device* _device)
@@ -4711,6 +4706,11 @@ namespace RHI::Vulkan
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // IDevice
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    inline static void deviceWaitIdle(IDevice* self)
+    {
+        vkDeviceWaitIdle(self->m_device);
+    }
 
     inline static BackendType deviceGetBackend(IDevice* self)
     {

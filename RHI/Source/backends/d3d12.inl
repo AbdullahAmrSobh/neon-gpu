@@ -9,6 +9,8 @@
 
 #include <RHI/RHI.h>
 
+#include <TL/Log.hpp>
+
 #include <D3D12MemAlloc.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
@@ -145,8 +147,6 @@ namespace RHI::D3D12
 
     struct IDevice : RHI::Device
     {
-        void WaitIdle();
-
         BackendType m_backend = BackendType::DirectX12_2;
         DeviceFeatures m_features = {};
         DeviceLimits m_limits = {};
@@ -168,8 +168,6 @@ namespace RHI::D3D12
     // Device
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    void IDevice::WaitIdle() {}
-
     inline static void queueBeginAnnotation(IQueue* self, const char* name, uint32_t bgra) {}
 
     inline static void queueEndAnnotation(IQueue* self) {}
@@ -182,12 +180,15 @@ namespace RHI::D3D12
 
     inline static void queueWaitFence(IQueue* self, Fence* fence, uint64_t value) {}
 
-    inline static Device* createDevice(const ApplicationInfo& appInfo)
+    inline static Device* createDevice(BackendType, const ApplicationInfo& appInfo)
     {
+        TL::LogInfo("RHI: initializing D3D12 device");
         return nullptr;
     }
 
     inline static void destroyDevice(Device* device) {}
+
+    inline static void deviceWaitIdle(IDevice* self) {}
 
     inline static BackendType deviceGetBackend(IDevice* self)
     {

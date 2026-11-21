@@ -6,6 +6,7 @@
 #include <TL/Assert.hpp>
 #include <TL/Containers/InlineVector.hpp>
 #include <TL/Containers/String.hpp>
+#include <TL/Log.hpp>
 
 #include <webgpu/webgpu.h>
 
@@ -155,8 +156,6 @@ namespace RHI::WebGPU
 
     struct IDevice : RHI::Device
     {
-        void WaitIdle();
-
         DeviceFeatures m_features = {};
         DeviceLimits m_limits = {};
 
@@ -267,8 +266,9 @@ namespace RHI::WebGPU
     {
     }
 
-    inline static Device* createDevice(const ApplicationInfo& appInfo)
+    inline static Device* createDevice(BackendType, const ApplicationInfo& appInfo)
     {
+        TL::LogInfo("RHI: initializing WebGPU device");
         auto* device = TL::constructFrom<IDevice>(TL::Context::getDefaultAllocator());
         WGPUInstanceFeatureName instanceFeature = WGPUInstanceFeatureName_TimedWaitAny;
         WGPUInstanceLimits instanceLimits{
@@ -409,10 +409,6 @@ namespace RHI::WebGPU
         wgpuAdapterRelease(webGPUDevice->m_adapter);
         wgpuInstanceRelease(webGPUDevice->m_instance);
         TL::destructFrom(TL::Context::getDefaultAllocator(), webGPUDevice);
-    }
-
-    void IDevice::WaitIdle()
-    {
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2153,6 +2149,8 @@ namespace RHI::WebGPU
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // Device interface
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    inline static void deviceWaitIdle(IDevice* self) {}
 
     inline static BackendType deviceGetBackend(IDevice* self)
     {

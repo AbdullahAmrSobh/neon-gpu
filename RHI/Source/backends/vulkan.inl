@@ -1019,12 +1019,31 @@ namespace RHI::Vulkan
 #ifdef VK_USE_PLATFORM_WIN32_KHR
             VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
 #endif
+#ifdef VK_USE_PLATFORM_ANDROID_KHR
+            VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
+#endif
         };
 
+        // The validation layer only exists where a Vulkan SDK (or a packaged layer) installed it; phones have none.
+        bool enableValidation = false;
         if constexpr (RHI_DEBUG)
         {
-            requiredInstanceLayers.push_back("VK_LAYER_KHRONOS_validation");
-            requiredInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            uint32_t layerCount = 0;
+            VK_CHECK(vkEnumerateInstanceLayerProperties(&layerCount, nullptr));
+            TL::Vector<VkLayerProperties> layers(layerCount);
+            VK_CHECK(vkEnumerateInstanceLayerProperties(&layerCount, layers.data()));
+            for (const VkLayerProperties& layer : layers)
+                enableValidation |= strcmp(layer.layerName, "VK_LAYER_KHRONOS_validation") == 0;
+
+            if (enableValidation)
+            {
+                requiredInstanceLayers.push_back("VK_LAYER_KHRONOS_validation");
+                requiredInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            }
+            else
+            {
+                TL::LogWarn("RHI: VK_LAYER_KHRONOS_validation is not installed; running without validation");
+            }
         }
 
         VkApplicationInfo applicationInfo{
@@ -1046,7 +1065,7 @@ namespace RHI::Vulkan
         };
         VkInstanceCreateInfo instanceCI{
             .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-            .pNext = RHI_DEBUG ? &debugUtilsCI : nullptr,
+            .pNext = enableValidation ? &debugUtilsCI : nullptr,
             .flags = {},
             .pApplicationInfo = &applicationInfo,
             .enabledLayerCount = (uint32_t)requiredInstanceLayers.size(),
@@ -1073,37 +1092,8 @@ namespace RHI::Vulkan
             // VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME,
         };
 
-        bool enablePushDescriptors = true;
-        bool enableMeshShaders = true;
-        bool enableRayTracing = true;
-        bool enableDeviceGeneratedCommands = true;
-        bool enableRobustness = appInfo.enableVulkanRobustness;
-
-        if (enablePushDescriptors)
-        {
-            requiredDeviceExtensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_KHR_MAINTENANCE_6_EXTENSION_NAME);
-        }
-
-        if (enableMeshShaders)
-        {
-            requiredDeviceExtensions.push_back(VK_EXT_MESH_SHADER_EXTENSION_NAME);
-        }
-
-        if (enableRayTracing)
-        {
-            requiredDeviceExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_KHR_RAY_TRACING_POSITION_FETCH_EXTENSION_NAME);
-        }
-
-        if (enableRobustness)
-        {
-            requiredDeviceExtensions.push_back(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
-            requiredDeviceExtensions.push_back(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
-        }
+        // The selected device's extensions; the optional feature groups are decided from them after selection.
+        TL::InlineVector<VkExtensionProperties, Limits::EnumerationEntries> deviceExtensions;
 
         {
             ZoneScopedN("Select physical device");
@@ -1153,11 +1143,123 @@ namespace RHI::Vulkan
                 if (containAllLayers && containAllExtensions)
                 {
                     device->m_physicalDevice = physicalDevice;
+                    deviceExtensions = availableDeviceExtensions;
                     break;
                 }
             }
 
-            TL_ASSERT(device->m_physicalDevice != VK_NULL_HANDLE, "No suitable physical device found");
+            TL_ASSERT(device->m_physicalDevice != VK_NULL_HANDLE && "No suitable physical device found");
+        }
+
+        auto hasExtension = [&](const char* name)
+        {
+            return std::any_of(deviceExtensions.begin(), deviceExtensions.end(), [name](const VkExtensionProperties& available)
+                {
+                    return std::strcmp(available.extensionName, name) == 0;
+                });
+        };
+        auto appendToChain = [](void**& tail, auto& next)
+        {
+            *tail = &next;
+            tail = &next.pNext;
+        };
+
+        bool hasPushDescriptorExtensions = hasExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) && hasExtension(VK_KHR_MAINTENANCE_6_EXTENSION_NAME);
+        bool hasMeshShaderExtension = hasExtension(VK_EXT_MESH_SHADER_EXTENSION_NAME);
+        bool hasRayTracingExtensions =
+            hasExtension(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) &&
+            hasExtension(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME) &&
+            hasExtension(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
+            hasExtension(VK_KHR_RAY_QUERY_EXTENSION_NAME) &&
+            hasExtension(VK_KHR_RAY_TRACING_POSITION_FETCH_EXTENSION_NAME);
+        bool hasDeviceGeneratedCommandsExtension = hasExtension(VK_EXT_DEVICE_GENERATED_COMMANDS_EXTENSION_NAME);
+        bool hasRobustnessExtensions             = hasExtension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME) && hasExtension(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
+
+        VkPhysicalDeviceDeviceGeneratedCommandsFeaturesEXT supportedDeviceGeneratedCommands{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEVICE_GENERATED_COMMANDS_FEATURES_EXT};
+        VkPhysicalDeviceMeshShaderFeaturesEXT              supportedMeshShader{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
+        VkPhysicalDeviceRayTracingPipelineFeaturesKHR      supportedRayTracingPipeline{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR};
+        VkPhysicalDeviceAccelerationStructureFeaturesKHR   supportedAccelerationStructure{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
+        VkPhysicalDeviceRayQueryFeaturesKHR                supportedRayQuery{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+        VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR supportedRayTracingPositionFetch{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR};
+        VkPhysicalDeviceRobustness2FeaturesEXT             supportedRobustness2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
+        VkPhysicalDevicePipelineRobustnessFeaturesEXT      supportedPipelineRobustness{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_ROBUSTNESS_FEATURES_EXT};
+        VkPhysicalDeviceVulkan13Features                   supported13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        VkPhysicalDeviceVulkan12Features                   supported12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &supported13};
+        VkPhysicalDeviceVulkan11Features                   supported11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, .pNext = &supported12};
+        VkPhysicalDeviceFeatures2                          supported{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &supported11};
+        {
+            void** tail = &supported13.pNext;
+            if (hasDeviceGeneratedCommandsExtension)
+                appendToChain(tail, supportedDeviceGeneratedCommands);
+            if (hasMeshShaderExtension)
+                appendToChain(tail, supportedMeshShader);
+            if (hasRayTracingExtensions)
+            {
+                appendToChain(tail, supportedRayTracingPipeline);
+                appendToChain(tail, supportedAccelerationStructure);
+                appendToChain(tail, supportedRayQuery);
+                appendToChain(tail, supportedRayTracingPositionFetch);
+            }
+            if (hasRobustnessExtensions)
+            {
+                appendToChain(tail, supportedRobustness2);
+                appendToChain(tail, supportedPipelineRobustness);
+            }
+            vkGetPhysicalDeviceFeatures2(device->m_physicalDevice, &supported);
+        }
+
+        bool enablePushDescriptors = hasPushDescriptorExtensions;
+        bool enableMeshShaders = hasMeshShaderExtension && supportedMeshShader.taskShader && supportedMeshShader.meshShader;
+        bool enableRayTracing =
+            hasRayTracingExtensions &&
+            supportedRayTracingPipeline.rayTracingPipeline &&
+            supportedAccelerationStructure.accelerationStructure &&
+            supportedRayQuery.rayQuery &&
+            supportedRayTracingPositionFetch.rayTracingPositionFetch;
+        bool enableDeviceGeneratedCommands = hasDeviceGeneratedCommandsExtension && supportedDeviceGeneratedCommands.deviceGeneratedCommands;
+        bool enableRobustness =
+            appInfo.enableVulkanRobustness &&
+            hasRobustnessExtensions &&
+            supportedPipelineRobustness.pipelineRobustness &&
+            supported.features.robustBufferAccess;
+        // What a BindlessArraySize binding is created with (see createBindGroupLayout).
+        bool enableBindless =
+            supported12.descriptorIndexing &&
+            supported12.runtimeDescriptorArray &&
+            supported12.descriptorBindingPartiallyBound &&
+            supported12.descriptorBindingVariableDescriptorCount &&
+            supported12.descriptorBindingSampledImageUpdateAfterBind &&
+            supported12.descriptorBindingUpdateUnusedWhilePending &&
+            supported12.shaderSampledImageArrayNonUniformIndexing;
+
+        if (appInfo.enableVulkanRobustness && !enableRobustness)
+            TL::LogWarn("RHI: robustness was requested but the device doesn't support it");
+
+        if (enablePushDescriptors)
+        {
+            requiredDeviceExtensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_KHR_MAINTENANCE_6_EXTENSION_NAME);
+        }
+        if (enableMeshShaders)
+        {
+            requiredDeviceExtensions.push_back(VK_EXT_MESH_SHADER_EXTENSION_NAME);
+        }
+        if (enableRayTracing)
+        {
+            requiredDeviceExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_KHR_RAY_TRACING_POSITION_FETCH_EXTENSION_NAME);
+        }
+        if (enableDeviceGeneratedCommands)
+        {
+            requiredDeviceExtensions.push_back(VK_EXT_DEVICE_GENERATED_COMMANDS_EXTENSION_NAME);
+        }
+        if (enableRobustness)
+        {
+            requiredDeviceExtensions.push_back(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
+            requiredDeviceExtensions.push_back(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
         }
 
         uint32_t graphicsQueueFamilyIndex = UINT32_MAX;
@@ -1438,6 +1540,44 @@ namespace RHI::Vulkan
                 .inheritedQueries = VK_FALSE,
             },
         };
+
+        // Request only what the device supports. Feature structs are sType, pNext, then VkBool32s, so they mask member-wise.
+        auto keepSupported = [](const char* name, auto& requested, const auto& supported)
+        {
+            static_assert(sizeof(requested) == sizeof(supported));
+            constexpr size_t header = sizeof(VkBaseOutStructure);
+            auto*            want   = reinterpret_cast<VkBool32*>(reinterpret_cast<uint8_t*>(&requested) + header);
+            auto*            have   = reinterpret_cast<const VkBool32*>(reinterpret_cast<const uint8_t*>(&supported) + header);
+            uint32_t         unsupportedCount = 0;
+            for (size_t i = 0; i < (sizeof(requested) - header) / sizeof(VkBool32); ++i)
+            {
+                unsupportedCount += want[i] && !have[i];
+                want[i] = want[i] && have[i];
+            }
+            if (unsupportedCount)
+                TL::LogWarn("RHI: {} requested {} feature(s) the device doesn't support; they stay disabled", name, unsupportedCount);
+        };
+        keepSupported("VkPhysicalDeviceFeatures", features, supported);
+        keepSupported("VkPhysicalDeviceVulkan11Features", features11, supported11);
+        keepSupported("VkPhysicalDeviceVulkan12Features", features12, supported12);
+        keepSupported("VkPhysicalDeviceVulkan13Features", features13, supported13);
+        if (enableDeviceGeneratedCommands)
+            keepSupported("VkPhysicalDeviceDeviceGeneratedCommandsFeaturesEXT", deviceGeneratedCommandsFeatures, supportedDeviceGeneratedCommands);
+        if (enableMeshShaders)
+            keepSupported("VkPhysicalDeviceMeshShaderFeaturesEXT", meshShaderFeatures, supportedMeshShader);
+        if (enableRayTracing)
+        {
+            keepSupported("VkPhysicalDeviceRayTracingPipelineFeaturesKHR", rayTracingPipelineFeatures, supportedRayTracingPipeline);
+            keepSupported("VkPhysicalDeviceAccelerationStructureFeaturesKHR", accelerationStructureFeatures, supportedAccelerationStructure);
+            keepSupported("VkPhysicalDeviceRayQueryFeaturesKHR", rayQueryFeatures, supportedRayQuery);
+            keepSupported("VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR", rayTracingPositionFetchFeaturesKHR, supportedRayTracingPositionFetch);
+        }
+        if (enableRobustness)
+        {
+            keepSupported("VkPhysicalDeviceRobustness2FeaturesEXT", robustness2Features, supportedRobustness2);
+            keepSupported("VkPhysicalDevicePipelineRobustnessFeaturesEXT", pipelineRobustnessFeatures, supportedPipelineRobustness);
+        }
+
         VkDeviceCreateInfo deviceCI{
             .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
             .pNext = &features,
@@ -1496,7 +1636,9 @@ namespace RHI::Vulkan
             .vkGetDeviceBufferMemoryRequirements = vkGetDeviceBufferMemoryRequirements,
             .vkGetDeviceImageMemoryRequirements = vkGetDeviceImageMemoryRequirements,
 #endif
+#if VMA_EXTERNAL_MEMORY_WIN32
             .vkGetMemoryWin32HandleKHR = vkGetMemoryWin32HandleKHR,
+#endif
         };
 
         VmaAllocatorCreateInfo vmaCI{
@@ -1512,15 +1654,28 @@ namespace RHI::Vulkan
             VK_CHECK(vmaCreateAllocator(&vmaCI, &device->m_deviceAllocator));
         }
 
+        // The optional groups' properties stay zero when the group is off.
         VkPhysicalDeviceRayTracingPipelinePropertiesKHR rayTracingPipelineProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR, .pNext = nullptr};
-        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructureProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR, .pNext = &rayTracingPipelineProperties};
-        VkPhysicalDeviceMeshShaderPropertiesEXT meshShadersFeatures = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT, .pNext = &accelerationStructureProperties};
-        VkPhysicalDevicePushDescriptorProperties pushDescriptorProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR, .pNext = &meshShadersFeatures};
-        VkPhysicalDeviceVulkan13Properties deviceProperties13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES, .pNext = &pushDescriptorProperties};
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructureProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR, .pNext = nullptr};
+        VkPhysicalDeviceMeshShaderPropertiesEXT meshShadersFeatures = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT, .pNext = nullptr};
+        VkPhysicalDevicePushDescriptorProperties pushDescriptorProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR, .pNext = nullptr};
+        VkPhysicalDeviceVulkan13Properties deviceProperties13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES, .pNext = nullptr};
         VkPhysicalDeviceVulkan12Properties deviceProperties12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES, .pNext = &deviceProperties13};
         VkPhysicalDeviceVulkan11Properties deviceProperties11 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, .pNext = &deviceProperties12};
         VkPhysicalDeviceProperties2 deviceProperties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &deviceProperties11};
-        vkGetPhysicalDeviceProperties2(device->m_physicalDevice, &deviceProperties);
+        {
+            void** tail = &deviceProperties13.pNext;
+            if (enablePushDescriptors)
+                appendToChain(tail, pushDescriptorProperties);
+            if (enableMeshShaders)
+                appendToChain(tail, meshShadersFeatures);
+            if (enableRayTracing)
+            {
+                appendToChain(tail, accelerationStructureProperties);
+                appendToChain(tail, rayTracingPipelineProperties);
+            }
+            vkGetPhysicalDeviceProperties2(device->m_physicalDevice, &deviceProperties);
+        }
 
         // Fill DeviceLimits
         device->m_limits.minUniformBufferOffsetAlignment = uint32_t(deviceProperties.properties.limits.minUniformBufferOffsetAlignment);
@@ -1538,6 +1693,14 @@ namespace RHI::Vulkan
         device->m_features.hasMeshShaders = enableMeshShaders;
         device->m_features.hasPushBindGroups = enablePushDescriptors;
         device->m_features.hasStorageImages = true;
+        device->m_features.hasBindless = enableBindless;
+        TL::LogInfo(
+            "RHI: {}: ray tracing {}, mesh shaders {}, push bind groups {}, bindless {}",
+            static_cast<const char*>(deviceProperties.properties.deviceName), // as char[256], std::format prints the trailing NULs
+            enableRayTracing,
+            enableMeshShaders,
+            enablePushDescriptors,
+            enableBindless);
         _queueInit(device, &device->m_queue[(uint32_t)QueueType::Graphics], "Graphics", graphicsQueueFamilyIndex, 0, queueFamilyProperties[graphicsQueueFamilyIndex].queueFlags, queueFamilyProperties[graphicsQueueFamilyIndex].timestampValidBits);
 
         if (computeQueueFamilyIndex != UINT32_MAX)
@@ -1565,14 +1728,15 @@ namespace RHI::Vulkan
                 {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2048 * 10},
                 {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 2048 * 10},
                 {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 2048 * 10},
-                {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 2048 * 10},
+                {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 2048 * 10}, // last: dropped without ray tracing
             };
             VkDescriptorPoolCreateInfo poolCI{
                 .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
                 .pNext = nullptr,
-                .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT | VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
-                .maxSets = 4096 * 1000,
-                .poolSizeCount = sizeof(poolSizes) / sizeof(VkDescriptorPoolSize),
+                .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT | (enableBindless ? VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT : 0u),
+                // Some drivers (Samsung Xclipse) allocate and clear memory for every set up front: 4M sets took ~4 GB.
+                .maxSets = 16 * 1024,
+                .poolSizeCount = uint32_t(std::size(poolSizes)) - (enableRayTracing ? 0u : 1u),
                 .pPoolSizes = poolSizes,
             };
             VK_CHECK(vkCreateDescriptorPool(device->m_device, &poolCI, nullptr, &device->m_descriptorPool));
@@ -2133,6 +2297,7 @@ namespace RHI::Vulkan
 
             // TODO: Update Vulkan handling for ShaderBinding::samplerType and imageViewType.
             auto isBindless = binding.arrayCount == BindlessArraySize;
+            TL_ASSERT((!isBindless || self->m_features.hasBindless) && "bindless binding on a device without DeviceFeatures::hasBindless");
 
             VkDescriptorSetLayoutBinding layoutBinding{
                 .binding = bindingIndex,
@@ -2168,6 +2333,7 @@ namespace RHI::Vulkan
 
         // UPDATE_AFTER_BIND is only needed for bindless layouts (their bindings carry the matching  per-binding flag).
         VkDescriptorSetLayoutCreateFlags layoutFlags = 0;
+        TL_ASSERT((!createInfo.pushable || self->m_features.hasPushBindGroups) && "pushable layout on a device without DeviceFeatures::hasPushBindGroups");
         if (createInfo.pushable)
             layoutFlags |= VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT;
         if (bindGroupLayout->hasBindless)
@@ -4826,6 +4992,15 @@ namespace RHI::Vulkan
             .hwnd = static_cast<HWND>(createInfo.win32Window.hwnd),
         };
         VK_CHECK(vkCreateWin32SurfaceKHR(device.m_instance, &win32SurfaceCI, nullptr, &outSurface));
+#endif
+#ifdef VK_USE_PLATFORM_ANDROID_KHR
+        VkAndroidSurfaceCreateInfoKHR androidSurfaceCI{
+            .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
+            .pNext = nullptr,
+            .flags = 0,
+            .window = static_cast<ANativeWindow*>(createInfo.androidWindow.window),
+        };
+        VK_CHECK(vkCreateAndroidSurfaceKHR(device.m_instance, &androidSurfaceCI, nullptr, &outSurface));
 #endif
 
         IQueue* queue = device._getQueue(QueueType::Graphics);

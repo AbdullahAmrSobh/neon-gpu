@@ -589,6 +589,7 @@ namespace RHI
         bool hasMeshShaders    = false;
         bool hasPushBindGroups = false;
         bool hasStorageImages  = false;
+        bool hasBindless       = false;
     };
 
     struct DeviceLimits
@@ -1216,14 +1217,20 @@ namespace RHI
         void* hinstance;
     };
 
+    struct AndroidWindowDesc
+    {
+        void* window; // ANativeWindow*
+    };
+
     struct SwapchainCreateInfo
     {
         const char* name = nullptr;
 
         union
         {
-            Win32WindowDesc win32Window = {};
-            const char*     htmlCanvasSelector;
+            Win32WindowDesc   win32Window = {};
+            AndroidWindowDesc androidWindow;
+            const char*       htmlCanvasSelector;
         };
     };
 

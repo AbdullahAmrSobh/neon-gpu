@@ -634,9 +634,10 @@ namespace RHI
 
     struct PipelineShaderStage
     {
-        const char*   name   = nullptr; ///< Entry point name.
-        ShaderModule* module = nullptr;
-        ShaderStage   stage  = ShaderStage::None;
+        const char*   name               = nullptr; ///< Entry point name.
+        ShaderModule* module             = nullptr;
+        ShaderStage   stage              = ShaderStage::None;
+        uint32_t      threadGroupSize[3] = {}; ///< Compute, mesh and amplification stages; only Metal reads it, its shaders don't carry it.
     };
 
     // Bind groups & layout

@@ -31,11 +31,13 @@ if(NOT EMSCRIPTEN)
     option(RHI_BACKEND_VULKAN "Enable RHI Vulkan 1.3 Backend" ON)
     option(RHI_BACKEND_D3D12 "Enable RHI DirectX 12 Backend" OFF)
     option(RHI_BACKEND_WEBGPU "Enable RHI WebGPU Backend" OFF)
+    option(RHI_BACKEND_METAL "Enable RHI Metal 3 Backend" ${APPLE})
     option(RHI_BACKEND_DYNAMIC "Enable RHI dynamic runtime dispatch backend" ON)
 else()
 	set(RHI_BACKEND_WEBGPU ON)
     set(RHI_BACKEND_D3D12 OFF)
     set(RHI_BACKEND_VULKAN OFF)
+    set(RHI_BACKEND_METAL OFF)
 endif()
 
 message(STATUS "TRACY_ENABLE        : ${TRACY_ENABLE}")
@@ -43,6 +45,7 @@ message(STATUS "RHI_DEBUG           : ${RHI_DEBUG}")
 message(STATUS "RHI_BACKEND_VULKAN  : ${RHI_BACKEND_VULKAN}")
 message(STATUS "RHI_BACKEND_D3D12   : ${RHI_BACKEND_D3D12}")
 message(STATUS "RHI_BACKEND_WEBGPU  : ${RHI_BACKEND_WEBGPU}")
+message(STATUS "RHI_BACKEND_METAL   : ${RHI_BACKEND_METAL}")
 message(STATUS "RHI_BACKEND_DYNAMIC : ${RHI_BACKEND_DYNAMIC}")
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
@@ -84,6 +87,42 @@ if(RHI_BACKEND_D3D12)
 		NAME           RHI_dma
 		GIT_REPOSITORY git@github.com:GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator.git
 		GIT_TAG        v2.0.1
+	)
+
+	# D3D12 Agility SDK: headers plus the D3D12Core.dll runtime the backend loads (shader model 6.8).
+	CPMAddPackage(
+		NAME          RHI_agility
+		URL           https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg
+		URL_HASH      SHA256=70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc
+		DOWNLOAD_NAME microsoft.direct3d.d3d12.1.620.2.zip
+		DOWNLOAD_ONLY YES
+	)
+	set(RHI_D3D12_AGILITY_BIN "${RHI_agility_SOURCE_DIR}/build/native/bin/x64" CACHE INTERNAL "")
+else()
+	set(RHI_D3D12_AGILITY_BIN "" CACHE INTERNAL "")
+endif()
+
+# Copies the D3D12 Agility SDK runtime into a D3D12 folder next to an executable that creates RHI devices. Keyed on the
+# cached runtime path: the caller's scope may not see RHI_BACKEND_D3D12 when RHI is added as a package.
+function(rhi_copy_d3d12_runtime target)
+	if(RHI_D3D12_AGILITY_BIN)
+		add_custom_command(TARGET ${target} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/D3D12"
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				"${RHI_D3D12_AGILITY_BIN}/D3D12Core.dll"
+				"${RHI_D3D12_AGILITY_BIN}/d3d12SDKLayers.dll"
+				"${RHI_D3D12_AGILITY_BIN}/D3D12StateObjectCompiler.dll"
+				"$<TARGET_FILE_DIR:${target}>/D3D12"
+		)
+	endif()
+endfunction()
+
+if(RHI_BACKEND_METAL)
+	# Apple's C++ wrapper for Metal, Foundation and QuartzCore; header-only.
+	CPMAddPackage(
+		NAME          RHI_metalcpp
+		URL           https://developer.apple.com/metal/cpp/files/metal-cpp_macOS15_iOS18.zip
+		DOWNLOAD_ONLY YES
 	)
 endif()
 

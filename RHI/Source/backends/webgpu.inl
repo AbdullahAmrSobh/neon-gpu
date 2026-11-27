@@ -6,6 +6,7 @@
 #include <TL/Assert.hpp>
 #include <TL/Containers/InlineVector.hpp>
 #include <TL/Containers/String.hpp>
+#include <TL/Containers/Vector.hpp>
 #include <TL/Log.hpp>
 
 #include <webgpu/webgpu.h>
@@ -37,14 +38,14 @@ namespace RHI::WebGPU
     struct IBindGroupLayout : BindGroupLayout
     {
         WGPUBindGroupLayout handle = nullptr;
-        TL::InlineVector<ShaderBinding, MaxBindingsPerGroup> bindings;
+        TL::InlineVector<BindingType, MaxBindingsPerGroup> bindingTypes;
     };
 
     struct IBindGroup : BindGroup
     {
         WGPUBindGroup handle = nullptr;
         IBindGroupLayout* layout = nullptr;
-        TL::InlineVector<WGPUBindGroupEntry, MaxBindingsPerGroup> entries;
+        TL::Vector<WGPUBindGroupEntry> entries; // one per binding, sized to the layout
         TL::String label; // owned: Update() recreates the group long after the create info is gone
     };
 
@@ -83,24 +84,23 @@ namespace RHI::WebGPU
     {
         WGPUBuffer handle = nullptr;
         size_t size = 0;
-        bool hostMapped = false;
 
         // WebGPU cannot map a buffer the GPU uses, so a mapping is a CPU block covering the mapped range (widened to
         // whole words, as queue writes require) that Flush/Unmap upload. One mapping at a time.
         uint8_t* mappedData = nullptr;
         uint64_t mappedOffset = 0;
         uint64_t mappedSize = 0;
+        bool hostMapped = false;
     };
 
     struct IImage : Image
     {
         WGPUTexture handle = nullptr;
-        bool ownsTexture = false; // False for the swapchain's surface texture, which is only released.
         Size3D size = {};
-        Format format = Format::Unknown;
         ImageType type = ImageType::None;
-        uint32_t arrayCount = 1;
         ImageSubresourceRange subresources = {};
+        Format format = Format::Unknown;
+        bool ownsTexture = false; // False for the swapchain's surface texture, which is only released.
     };
 
     struct IImageView : ImageView
@@ -138,6 +138,15 @@ namespace RHI::WebGPU
         TL::InlineVector<ICommandList*, MaxCommandListsPerPool> commandLists;
     };
 
+    // What a command list is recording: a render pass, a compute pass, or transfer commands outside passes.
+    enum class PassType : uint8_t
+    {
+        Transfer,
+        Render,
+        Compute,
+    };
+
+    // Transfer commands go to the command encoder itself, so only the passes have an encoder of their own.
     struct ICommandList : RHI::CommandList
     {
         void _reset();
@@ -145,8 +154,12 @@ namespace RHI::WebGPU
         IDevice* device = nullptr;
         WGPUCommandEncoder encoder = nullptr;
         WGPUCommandBuffer commandBuffer = nullptr;
-        WGPURenderPassEncoder renderPass = nullptr;
-        WGPUComputePassEncoder computePass = nullptr;
+        union
+        {
+            WGPURenderPassEncoder renderPass = nullptr;
+            WGPUComputePassEncoder computePass;
+        };
+        PassType pass = PassType::Transfer;
     };
 
     struct IQueue : RHI::Queue
@@ -773,13 +786,12 @@ namespace RHI::WebGPU
     inline static BindGroupLayout* createBindGroupLayout(IDevice* self, const BindGroupLayoutCreateInfo& createInfo)
     {
         auto* bindGroupLayout = TL::constructFrom<IBindGroupLayout>(TL::Context::getDefaultAllocator());
-        for (ShaderBinding binding : createInfo.bindings)
-            bindGroupLayout->bindings.push_back(binding);
         TL::InlineVector<WGPUBindGroupLayoutEntry, MaxBindingsPerGroup> entries;
 
-        for (uint32_t bindingIndex = 0; bindingIndex < bindGroupLayout->bindings.size(); ++bindingIndex)
+        for (uint32_t bindingIndex = 0; bindingIndex < createInfo.bindings.size(); ++bindingIndex)
         {
-            ShaderBinding& binding = bindGroupLayout->bindings[bindingIndex];
+            const ShaderBinding& binding = createInfo.bindings[bindingIndex];
+            bindGroupLayout->bindingTypes.push_back(binding.type);
             WGPUBindGroupLayoutEntry entry{
                 .nextInChain = nullptr,
                 .binding = bindingIndex,
@@ -863,7 +875,7 @@ namespace RHI::WebGPU
         auto* bindGroup = TL::constructFrom<IBindGroup>(TL::Context::getDefaultAllocator());
         bindGroup->layout = (IBindGroupLayout*)createInfo.layout;
         bindGroup->label = createInfo.name ? createInfo.name : "";
-        bindGroup->entries.resize(bindGroup->layout->bindings.size());
+        bindGroup->entries.resize(bindGroup->layout->bindingTypes.size());
         for (uint32_t binding = 0; binding < bindGroup->entries.size(); ++binding)
         {
             bindGroup->entries[binding] = WGPUBindGroupEntry{
@@ -914,12 +926,14 @@ namespace RHI::WebGPU
         // WebGPU bind groups are immutable and must be complete at creation, unlike Vulkan
         // descriptor sets, so rebuild on each update. Buffers left unset get the placeholder (the
         // shader cannot be reading them yet); groups missing images or samplers wait until filled.
-        TL::InlineVector<WGPUBindGroupEntry, MaxBindingsPerGroup> resolved = bindGroup->entries;
+        TL::InlineVector<WGPUBindGroupEntry, MaxBindingsPerGroup> resolved;
+        for (const WGPUBindGroupEntry& entry : bindGroup->entries)
+            resolved.push_back(entry);
         for (WGPUBindGroupEntry& entry : resolved)
         {
             if (entry.buffer || entry.sampler || entry.textureView)
                 continue;
-            switch (bindGroup->layout->bindings[entry.binding].type)
+            switch (bindGroup->layout->bindingTypes[entry.binding])
             {
             case BindingType::UniformBuffer:
             case BindingType::UniformBufferDynamic:
@@ -1356,7 +1370,6 @@ namespace RHI::WebGPU
         image->size = createInfo.size;
         image->format = createInfo.format;
         image->type = createInfo.type;
-        image->arrayCount = createInfo.arrayCount;
         FormatInfo formatInfo = GetFormatInfo(image->format);
         image->subresources = ImageSubresourceRange{
             .imageAspects = formatInfo.hasDepth || formatInfo.hasStencil
@@ -1382,7 +1395,6 @@ namespace RHI::WebGPU
         self->handle = nullptr;
         self->ownsTexture = false;
         self->type = ImageType::None;
-        self->arrayCount = 1;
     }
 
     inline static void destroyImage(IDevice* self, Image* handle)
@@ -1545,7 +1557,6 @@ namespace RHI::WebGPU
         swapchain->image.size = Size3D{swapchain->configuration.size.width, swapchain->configuration.size.height, 1};
         swapchain->image.format = swapchain->configuration.format;
         swapchain->image.type = ImageType::Image2D;
-        swapchain->image.arrayCount = 1;
         swapchain->image.subresources = ImageSubresourceRange{ImageAspect::Color, 0, 1, 0, 1};
         swapchain->view.handle = wgpuTextureCreateView(swapchain->image.handle, nullptr);
         swapchain->view.format = swapchain->image.format;
@@ -1770,6 +1781,12 @@ namespace RHI::WebGPU
         return commandList;
     }
 
+    // Graphics state belongs to a render pass; compute and ray tracing state to a compute pass.
+    inline static bool _matchesPass(const ICommandList* self, BindPoint bindPoint)
+    {
+        return self->pass == (bindPoint == BindPoint::Graphics ? PassType::Render : PassType::Compute);
+    }
+
     inline static void cmdBegin(ICommandList* self)
     {
         WGPUCommandEncoderDescriptor descriptor{
@@ -1777,10 +1794,12 @@ namespace RHI::WebGPU
             .label = {},
         };
         self->encoder = wgpuDeviceCreateCommandEncoder(self->device->m_device, &descriptor);
+        self->pass = PassType::Transfer;
     }
 
     inline static void cmdEnd(ICommandList* self)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "End with a render or compute pass still open");
         WGPUCommandBufferDescriptor descriptor{
             .nextInChain = nullptr,
             .label = {},
@@ -1790,19 +1809,35 @@ namespace RHI::WebGPU
         self->encoder = nullptr;
     }
 
+    // The command encoder is locked while a pass is open, so markers inside a pass go on the pass's encoder.
     inline static void cmdPushDebugMarker(ICommandList* self, const char* name, uint32_t bgra)
     {
-        wgpuCommandEncoderPushDebugGroup(self->encoder, _makeStringView(name));
+        switch (self->pass)
+        {
+        case PassType::Transfer: wgpuCommandEncoderPushDebugGroup(self->encoder, _makeStringView(name)); break;
+        case PassType::Render:   wgpuRenderPassEncoderPushDebugGroup(self->renderPass, _makeStringView(name)); break;
+        case PassType::Compute:  wgpuComputePassEncoderPushDebugGroup(self->computePass, _makeStringView(name)); break;
+        }
     }
 
     inline static void cmdPopDebugMarker(ICommandList* self)
     {
-        wgpuCommandEncoderPopDebugGroup(self->encoder);
+        switch (self->pass)
+        {
+        case PassType::Transfer: wgpuCommandEncoderPopDebugGroup(self->encoder); break;
+        case PassType::Render:   wgpuRenderPassEncoderPopDebugGroup(self->renderPass); break;
+        case PassType::Compute:  wgpuComputePassEncoderPopDebugGroup(self->computePass); break;
+        }
     }
 
     inline static void cmdInsertDebugMarker(ICommandList* self, const char* name, uint32_t bgra)
     {
-        wgpuCommandEncoderInsertDebugMarker(self->encoder, _makeStringView(name));
+        switch (self->pass)
+        {
+        case PassType::Transfer: wgpuCommandEncoderInsertDebugMarker(self->encoder, _makeStringView(name)); break;
+        case PassType::Render:   wgpuRenderPassEncoderInsertDebugMarker(self->renderPass, _makeStringView(name)); break;
+        case PassType::Compute:  wgpuComputePassEncoderInsertDebugMarker(self->computePass, _makeStringView(name)); break;
+        }
     }
 
     inline static void cmdAddPipelineBarrier(ICommandList* self, TL::Span<const BarrierInfo> barriers, TL::Span<const ImageBarrierInfo> imageBarriers, TL::Span<const BufferBarrierInfo> bufferBarriers)
@@ -1812,6 +1847,7 @@ namespace RHI::WebGPU
 
     inline static void cmdBeginRenderPass(ICommandList* self, const RenderPassBeginInfo& beginInfo)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "BeginRenderPass inside another pass");
         TL::InlineVector<WGPURenderPassColorAttachment, MaxColorAttachments> colorAttachments;
         for (auto attachment : beginInfo.colorAttachments)
         {
@@ -1854,30 +1890,37 @@ namespace RHI::WebGPU
             .timestampWrites = nullptr,
         };
         self->renderPass = wgpuCommandEncoderBeginRenderPass(self->encoder, &descriptor);
+        self->pass = PassType::Render;
     }
 
     inline static void cmdEndRenderPass(ICommandList* self)
     {
+        TL_ASSERT(self->pass == PassType::Render && "EndRenderPass without a render pass");
         wgpuRenderPassEncoderEnd(self->renderPass);
         wgpuRenderPassEncoderRelease(self->renderPass);
         self->renderPass = nullptr;
+        self->pass = PassType::Transfer;
     }
 
     inline static void cmdBeginComputePass(ICommandList* self, const ComputePassBeginInfo& beginInfo)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "BeginComputePass inside another pass");
         WGPUComputePassDescriptor descriptor{
             .nextInChain = nullptr,
             .label = _makeStringView(beginInfo.name),
             .timestampWrites = nullptr,
         };
         self->computePass = wgpuCommandEncoderBeginComputePass(self->encoder, &descriptor);
+        self->pass = PassType::Compute;
     }
 
     inline static void cmdEndComputePass(ICommandList* self)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "EndComputePass without a compute pass");
         wgpuComputePassEncoderEnd(self->computePass);
         wgpuComputePassEncoderRelease(self->computePass);
         self->computePass = nullptr;
+        self->pass = PassType::Transfer;
     }
 
     inline static void cmdBeginConditionalCommands(ICommandList* self, const BufferBindingInfo& conditionBuffer, bool inverted)
@@ -1897,11 +1940,13 @@ namespace RHI::WebGPU
 
     inline static void cmdBindPipelineLayout(ICommandList* self, BindPoint bindPoint, const PipelineLayout* pipelineLayout)
     {
+        TL_ASSERT(_matchesPass(self, bindPoint) && "BindPipelineLayout outside a pass of its bind point");
     }
 
     inline static void cmdSetPushConstants(ICommandList* self, BindPoint bindPoint, uint32_t offset, TL::Block content)
     {
-        if (bindPoint == BindPoint::Graphics)
+        TL_ASSERT(_matchesPass(self, bindPoint) && "SetPushConstants outside a pass of its bind point");
+        if (self->pass == PassType::Render)
         {
             wgpuRenderPassEncoderSetImmediates(self->renderPass, offset, content.ptr, content.size);
         }
@@ -1913,16 +1958,18 @@ namespace RHI::WebGPU
 
     inline static void cmdPushBindGroup(ICommandList* self, BindPoint bindPoint, uint32_t firstGroup, TL::Span<const BindGroupUpdateInfo> updateInfos)
     {
+        TL_ASSERT(_matchesPass(self, bindPoint) && "PushBindGroup outside a pass of its bind point");
         // WebGPU bind groups are immutable and cannot be pushed.
     }
 
     inline static void cmdSetBindGroups(ICommandList* self, BindPoint bindPoint, TL::Span<const BindGroupBindingInfo> bindGroups)
     {
+        TL_ASSERT(_matchesPass(self, bindPoint) && "SetBindGroups outside a pass of its bind point");
         for (uint32_t groupIndex = 0; groupIndex < bindGroups.size(); ++groupIndex)
         {
             auto bindingInfo = bindGroups[groupIndex];
             auto* bindGroup = (IBindGroup*)bindingInfo.bindGroup;
-            if (bindPoint == BindPoint::Graphics)
+            if (self->pass == PassType::Render)
             {
                 wgpuRenderPassEncoderSetBindGroup(
                     self->renderPass,
@@ -1945,33 +1992,39 @@ namespace RHI::WebGPU
 
     inline static void cmdBindGraphicsPipeline(ICommandList* self, const GraphicsPipeline* pipelineState)
     {
+        TL_ASSERT(self->pass == PassType::Render && "BindGraphicsPipeline outside a render pass");
         auto* pipeline = (const IGraphicsPipeline*)pipelineState;
         wgpuRenderPassEncoderSetPipeline(self->renderPass, pipeline->handle);
     }
 
     inline static void cmdBindComputePipeline(ICommandList* self, const ComputePipeline* pipelineState)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "BindComputePipeline outside a compute pass");
         auto* pipeline = (const IComputePipeline*)pipelineState;
         wgpuComputePassEncoderSetPipeline(self->computePass, pipeline->handle);
     }
 
     inline static void cmdBindRayTracingPipeline(ICommandList* self, const RayTracingPipeline* pipelineState)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "BindRayTracingPipeline outside a compute pass");
         // Ray tracing is not exposed by WebGPU.
     }
 
     inline static void cmdSetViewport(ICommandList* self, float offsetX, float offsetY, float width, float height, float minDepth, float maxDepth)
     {
+        TL_ASSERT(self->pass == PassType::Render && "SetViewport outside a render pass");
         wgpuRenderPassEncoderSetViewport(self->renderPass, offsetX, offsetY, width, height, minDepth, maxDepth);
     }
 
     inline static void cmdSetScissor(ICommandList* self, int32_t offsetX, int32_t offsetY, uint32_t width, uint32_t height)
     {
+        TL_ASSERT(self->pass == PassType::Render && "SetScissor outside a render pass");
         wgpuRenderPassEncoderSetScissorRect(self->renderPass, (uint32_t)offsetX, (uint32_t)offsetY, width, height);
     }
 
     inline static void cmdBindVertexBuffers(ICommandList* self, uint32_t firstBinding, TL::Span<const BufferBindingInfo> vertexBuffers)
     {
+        TL_ASSERT(self->pass == PassType::Render && "BindVertexBuffers outside a render pass");
         for (uint32_t index = 0; index < vertexBuffers.size(); ++index)
         {
             auto binding = vertexBuffers[index];
@@ -1987,6 +2040,7 @@ namespace RHI::WebGPU
 
     inline static void cmdBindIndexBuffer(ICommandList* self, const BufferBindingInfo& indexBuffer, IndexType indexType)
     {
+        TL_ASSERT(self->pass == PassType::Render && "BindIndexBuffer outside a render pass");
         auto* buffer = (IBuffer*)indexBuffer.buffer;
         WGPUIndexFormat format = indexType == IndexType::uint32 ? WGPUIndexFormat_Uint32 : WGPUIndexFormat_Uint16;
         wgpuRenderPassEncoderSetIndexBuffer(
@@ -1999,21 +2053,25 @@ namespace RHI::WebGPU
 
     inline static void cmdDraw(ICommandList* self, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
     {
+        TL_ASSERT(self->pass == PassType::Render && "Draw outside a render pass");
         wgpuRenderPassEncoderDraw(self->renderPass, vertexCount, instanceCount, firstVertex, firstInstance);
     }
 
     inline static void cmdDrawIndexed(ICommandList* self, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance)
     {
+        TL_ASSERT(self->pass == PassType::Render && "DrawIndexed outside a render pass");
         wgpuRenderPassEncoderDrawIndexed(self->renderPass, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
     }
 
     inline static void cmdDrawMeshTasks(ICommandList* self, uint32_t x, uint32_t y, uint32_t z)
     {
+        TL_ASSERT(self->pass == PassType::Render && "DrawMeshTasks outside a render pass");
         // Mesh shading is not exposed by WebGPU.
     }
 
     inline static void cmdDrawIndirect(ICommandList* self, const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
     {
+        TL_ASSERT(self->pass == PassType::Render && "DrawIndirect outside a render pass");
         auto* arguments = (IBuffer*)argumentBuffer.buffer;
         for (uint32_t drawIndex = 0; drawIndex < maxDrawCount; ++drawIndex)
             wgpuRenderPassEncoderDrawIndirect(self->renderPass, arguments->handle, argumentBuffer.offset + (uint64_t)drawIndex * stride);
@@ -2021,6 +2079,7 @@ namespace RHI::WebGPU
 
     inline static void cmdDrawIndexedIndirect(ICommandList* self, const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
     {
+        TL_ASSERT(self->pass == PassType::Render && "DrawIndexedIndirect outside a render pass");
         auto* arguments = (IBuffer*)argumentBuffer.buffer;
         for (uint32_t drawIndex = 0; drawIndex < maxDrawCount; ++drawIndex)
             wgpuRenderPassEncoderDrawIndexedIndirect(self->renderPass, arguments->handle, argumentBuffer.offset + (uint64_t)drawIndex * stride);
@@ -2028,32 +2087,38 @@ namespace RHI::WebGPU
 
     inline static void cmdDrawMeshTasksIndirect(ICommandList* self, const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t drawNum, uint32_t stride)
     {
+        TL_ASSERT(self->pass == PassType::Render && "DrawMeshTasksIndirect outside a render pass");
         // Mesh shading is not exposed by WebGPU.
     }
 
     inline static void cmdDispatch(ICommandList* self, uint32_t x, uint32_t y, uint32_t z)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "Dispatch outside a compute pass");
         wgpuComputePassEncoderDispatchWorkgroups(self->computePass, x, y, z);
     }
 
     inline static void cmdDispatchIndirect(ICommandList* self, const BufferBindingInfo& argumentBuffer)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "DispatchIndirect outside a compute pass");
         auto* buffer = (IBuffer*)argumentBuffer.buffer;
         wgpuComputePassEncoderDispatchWorkgroupsIndirect(self->computePass, buffer->handle, argumentBuffer.offset);
     }
 
     inline static void cmdDispatchRays(ICommandList* self, const DispatchRaysInfo& dispatchRaysDesc)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "DispatchRays outside a compute pass");
         // Ray tracing is not exposed by WebGPU.
     }
 
     inline static void cmdDispatchRaysIndirect(ICommandList* self, const BufferBindingInfo& argumentBuffer)
     {
+        TL_ASSERT(self->pass == PassType::Compute && "DispatchRaysIndirect outside a compute pass");
         // Ray tracing is not exposed by WebGPU.
     }
 
     inline static void cmdCopyBuffer(ICommandList* self, const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyBuffer inside a render or compute pass");
         auto* source = (const IBuffer*)srcBuffer;
         auto* destination = (const IBuffer*)dstBuffer;
         wgpuCommandEncoderCopyBufferToBuffer(self->encoder, source->handle, srcOffset, destination->handle, dstOffset, size);
@@ -2061,6 +2126,7 @@ namespace RHI::WebGPU
 
     inline static void cmdCopyImage(ICommandList* self, const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyImage inside a render or compute pass");
         WGPUTexelCopyTextureInfo source = _makeTextureCopy(srcImage);
         WGPUTexelCopyTextureInfo destination = _makeTextureCopy(dstImage);
         WGPUExtent3D extent{
@@ -2073,6 +2139,7 @@ namespace RHI::WebGPU
 
     inline static void cmdCopyImageToBuffer(ICommandList* self, const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyImageToBuffer inside a render or compute pass");
         auto* image = (IImage*)srcImage.image;
         auto* buffer = (const IBuffer*)dstBuffer;
         WGPUTexelCopyTextureInfo source = _makeTextureCopy(srcImage);
@@ -2090,6 +2157,7 @@ namespace RHI::WebGPU
 
     inline static void cmdCopyBufferToImage(ICommandList* self, const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyBufferToImage inside a render or compute pass");
         auto* buffer = (const IBuffer*)srcBuffer;
         auto* image = (IImage*)dstImage.image;
         WGPUTexelCopyBufferInfo source{
@@ -2107,42 +2175,50 @@ namespace RHI::WebGPU
 
     inline static void cmdCopyAccelerationStructure(ICommandList* self, AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyAccelerationStructure inside a render or compute pass");
         // Acceleration structures are not exposed by WebGPU.
     }
 
     inline static void cmdCopyMicromap(ICommandList* self, Micromap* dst, const Micromap* src, CopyMode copyMode)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "CopyMicromap inside a render or compute pass");
         // Micromaps are not exposed by WebGPU.
     }
 
     inline static void cmdClearBuffer(ICommandList* self, const BufferBindingInfo& binding)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "ClearBuffer inside a render or compute pass");
         auto* buffer = (IBuffer*)binding.buffer;
         wgpuCommandEncoderClearBuffer(self->encoder, buffer->handle, binding.offset, _resolveBufferRange(buffer, binding.offset, binding.range));
     }
 
     inline static void cmdBuildTlas(ICommandList* self, TL::Span<const TlasBuildInfo> buildInfos)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "BuildTlas inside a render or compute pass");
         // Acceleration structures are not exposed by WebGPU.
     }
 
     inline static void cmdBuildBlas(ICommandList* self, TL::Span<const BlasBuildInfo> buildInfos)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "BuildBlas inside a render or compute pass");
         // Acceleration structures are not exposed by WebGPU.
     }
 
     inline static void cmdBuildMicromaps(ICommandList* self, TL::Span<const MicromapBuildInfo> buildInfos)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "BuildMicromaps inside a render or compute pass");
         // Micromaps are not exposed by WebGPU.
     }
 
     inline static void cmdWriteAccelerationStructuresSizes(ICommandList* self, TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "WriteAccelerationStructuresSizes inside a render or compute pass");
         // Acceleration structures are not exposed by WebGPU.
     }
 
     inline static void cmdWriteMicromapsSizes(ICommandList* self, TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset)
     {
+        TL_ASSERT(self->pass == PassType::Transfer && "WriteMicromapsSizes inside a render or compute pass");
         // Micromaps are not exposed by WebGPU.
     }
 

@@ -41,25 +41,25 @@ namespace RHI::Vulkan
 {
     namespace Limits
     {
-        inline constexpr size_t ColorAttachments = 8;
-        inline constexpr size_t DescriptorSets = 4;
-        inline constexpr size_t DescriptorBindings = 64;
-        inline constexpr size_t DescriptorBatch = 64;
-        inline constexpr size_t PushConstantRanges = 16;
-        inline constexpr size_t ShaderStages = 16;
-        inline constexpr size_t VertexBindings = 32;
-        inline constexpr size_t VertexAttributes = 64;
-        inline constexpr size_t QueueFences = 16;
-        inline constexpr size_t QueueCommandBuffers = 64;
-        inline constexpr size_t QueueSwapchains = 8;
-        inline constexpr size_t CommandListsPerPool = 64;
-        inline constexpr size_t CommandBatch = 64;
-        inline constexpr size_t BarrierBatch = 64;
+        inline constexpr size_t ColorAttachments       = 8;
+        inline constexpr size_t DescriptorSets         = 4;
+        inline constexpr size_t DescriptorBindings     = 64;
+        inline constexpr size_t DescriptorBatch        = 64;
+        inline constexpr size_t PushConstantRanges     = 16;
+        inline constexpr size_t ShaderStages           = 16;
+        inline constexpr size_t VertexBindings         = 32;
+        inline constexpr size_t VertexAttributes       = 64;
+        inline constexpr size_t QueueFences            = 16;
+        inline constexpr size_t QueueCommandBuffers    = 64;
+        inline constexpr size_t QueueSwapchains        = 8;
+        inline constexpr size_t CommandListsPerPool    = 64;
+        inline constexpr size_t CommandBatch           = 64;
+        inline constexpr size_t BarrierBatch           = 64;
         inline constexpr size_t AccelerationStructures = 64;
         inline constexpr size_t AccelerationGeometries = 64;
-        inline constexpr size_t EnumerationEntries = 512;
-        inline constexpr size_t PhysicalDevices = 16;
-        inline constexpr size_t QueueFamilies = 32;
+        inline constexpr size_t EnumerationEntries     = 512;
+        inline constexpr size_t PhysicalDevices        = 16;
+        inline constexpr size_t QueueFamilies          = 32;
     } // namespace Limits
 
     inline static const char* _resultToString(VkResult result)
@@ -121,13 +121,13 @@ namespace RHI::Vulkan
     }
 
 // Evaluates a Vulkan call once, asserting success and logging the decoded VkResult on failure.
-#define VK_CHECK(expr)                                                                          \
-    do                                                                                          \
-    {                                                                                           \
-        VkResult vkCheckResult_ = (expr);                                                       \
-        if (vkCheckResult_ != VK_SUCCESS)                                                       \
+#define VK_CHECK(expr)                                                                           \
+    do                                                                                           \
+    {                                                                                            \
+        VkResult vkCheckResult_ = (expr);                                                        \
+        if (vkCheckResult_ != VK_SUCCESS)                                                        \
             ::TL::LogError(#expr " failed: {}", ::RHI::Vulkan::_resultToString(vkCheckResult_)); \
-        TL_ASSERT(vkCheckResult_ == VK_SUCCESS);                                                \
+        TL_ASSERT(vkCheckResult_ == VK_SUCCESS);                                                 \
     } while (0)
 
     // Builds a debug-utils label, unpacking a 0xAARRGGBB-style BGRA color into the normalized color array.
@@ -1446,7 +1446,8 @@ namespace RHI::Vulkan
             .descriptorBindingVariableDescriptorCount = VK_TRUE,
             .runtimeDescriptorArray = VK_TRUE,
             .samplerFilterMinmax = VK_FALSE,
-            .scalarBlockLayout = VK_FALSE,
+            // FIXME: Check android support
+            .scalarBlockLayout = supported12.scalarBlockLayout, // shaders compiled with D3D buffer layouts need it
             .imagelessFramebuffer = VK_FALSE,
             .uniformBufferStandardLayout = VK_FALSE,
             .shaderSubgroupExtendedTypes = VK_FALSE,

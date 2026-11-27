@@ -12,7 +12,11 @@
     #include "webgpu.inl"
 #endif
 
-#if !(RHI_BACKEND_VULKAN || RHI_BACKEND_D3D12 || RHI_BACKEND_WEBGPU)
+#if RHI_BACKEND_METAL
+    #include "metal.inl"
+#endif
+
+#if !(RHI_BACKEND_VULKAN || RHI_BACKEND_D3D12 || RHI_BACKEND_WEBGPU || RHI_BACKEND_METAL)
     #error "The dynamic RHI backend needs at least one backend enabled"
 #endif
 
@@ -284,6 +288,11 @@ namespace RHI::Dynamic
         case BackendType::WebGPU:
             DynamicBinding::bindBackend<WebGPU::IDevice, WebGPU::IQueue, WebGPU::ICommandPool, WebGPU::ICommandList>();
             return WebGPU::createDevice(backend, appInfo);
+#endif
+#if RHI_BACKEND_METAL
+        case BackendType::Metal3:
+            DynamicBinding::bindBackend<Metal::IDevice, Metal::IQueue, Metal::ICommandPool, Metal::ICommandList>();
+            return Metal::createDevice(backend, appInfo);
 #endif
         default:
             TL::LogError("RHI: backend {} is not compiled in", uint32_t(backend));

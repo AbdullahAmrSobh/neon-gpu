@@ -12,6 +12,9 @@ namespace Impl = RHI::D3D12;
 #elif RHI_COMPILE_BACKEND_WEBGPU
     #include "backends/webgpu.inl"
 namespace Impl = RHI::WebGPU;
+#elif RHI_COMPILE_BACKEND_METAL
+    #include "backends/metal.inl"
+namespace Impl = RHI::Metal;
 #else
     #error "No RHI backend selected"
 #endif

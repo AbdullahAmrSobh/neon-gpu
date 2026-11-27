@@ -19,6 +19,12 @@ set(RHI_BACKEND_D3D12_LIBRARIES
     dxguid
 )
 
+set(RHI_BACKEND_METAL_LIBRARIES
+    "-framework Foundation"
+    "-framework Metal"
+    "-framework QuartzCore"
+)
+
 if(RHI_BACKEND_DYNAMIC)
     set(RHI_COMPILE_BACKEND_DEFINE RHI_COMPILE_BACKEND_DYNAMIC=1)
 elseif(RHI_BACKEND_VULKAN)
@@ -27,6 +33,8 @@ elseif(RHI_BACKEND_D3D12)
     set(RHI_COMPILE_BACKEND_DEFINE RHI_COMPILE_BACKEND_D3D12=1)
 elseif(RHI_BACKEND_WEBGPU)
     set(RHI_COMPILE_BACKEND_DEFINE RHI_COMPILE_BACKEND_WEBGPU=1)
+elseif(RHI_BACKEND_METAL)
+    set(RHI_COMPILE_BACKEND_DEFINE RHI_COMPILE_BACKEND_METAL=1)
 endif()
 
 add_library(RHI STATIC
@@ -36,6 +44,7 @@ add_library(RHI STATIC
     $<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/vulkan.inl,>
     $<IF:$<BOOL:${RHI_BACKEND_D3D12}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/d3d12.inl,>
     $<IF:$<BOOL:${RHI_BACKEND_WEBGPU}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu.inl,>
+    $<IF:$<BOOL:${RHI_BACKEND_METAL}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/metal.inl,>
 )
 add_library(RHI::RHI ALIAS RHI)
 
@@ -44,7 +53,13 @@ target_include_directories(RHI
     PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/Export>"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source"
     PRIVATE $<$<BOOL:${RHI_BACKEND_D3D12}>:${RHI_dma_SOURCE_DIR}/include>
+    PRIVATE $<$<BOOL:${RHI_BACKEND_METAL}>:${RHI_metalcpp_SOURCE_DIR}>
 )
+
+if(RHI_BACKEND_D3D12)
+    # Ahead of the Windows SDK, so d3d12.h matches the Agility runtime the backend loads.
+    target_include_directories(RHI BEFORE PRIVATE "${RHI_agility_SOURCE_DIR}/build/native/include")
+endif()
 
 include(GenerateExportHeader)
 generate_export_header(RHI
@@ -62,6 +77,7 @@ target_compile_definitions(RHI
         RHI_BACKEND_D3D12=$<IF:$<BOOL:${RHI_BACKEND_D3D12}>,1,0>
         RHI_BACKEND_VULKAN=$<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,1,0>
         RHI_BACKEND_WEBGPU=$<IF:$<BOOL:${RHI_BACKEND_WEBGPU}>,1,0>
+        RHI_BACKEND_METAL=$<IF:$<BOOL:${RHI_BACKEND_METAL}>,1,0>
     PRIVATE
         $<$<BOOL:${RHI_TRACY_ENABLE}>:TRACY_ENABLE>
         $<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,${RHI_BACKEND_VULKAN_COMPILE_DEFINITIONS},>
@@ -75,6 +91,7 @@ target_link_libraries(RHI
     PRIVATE
         $<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,${RHI_BACKEND_VULKAN_LIBRARIES},>
         $<IF:$<BOOL:${RHI_BACKEND_D3D12}>,${RHI_BACKEND_D3D12_LIBRARIES},>
+        $<IF:$<BOOL:${RHI_BACKEND_METAL}>,${RHI_BACKEND_METAL_LIBRARIES},>
 )
 
 if (RHI_BACKEND_WEBGPU)

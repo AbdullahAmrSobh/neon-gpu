@@ -47,6 +47,7 @@ namespace RHI
     {
         Vulkan1_3,
         DirectX12_2,
+        Metal3,
         WebGPU,
     };
 
@@ -1222,6 +1223,11 @@ namespace RHI
         void* window; // ANativeWindow*
     };
 
+    struct MetalLayerDesc
+    {
+        void* layer; // CAMetalLayer*
+    };
+
     struct SwapchainCreateInfo
     {
         const char* name = nullptr;
@@ -1230,6 +1236,7 @@ namespace RHI
         {
             Win32WindowDesc   win32Window = {};
             AndroidWindowDesc androidWindow;
+            MetalLayerDesc    metalLayer;
             const char*       htmlCanvasSelector;
         };
     };

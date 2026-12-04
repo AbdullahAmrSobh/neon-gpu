@@ -1,6 +1,6 @@
 #pragma once
 
-#include <RHI/RHI.h>
+#include <neon-gpu/neon-gpu.h>
 
 #include <TL/Allocator/Allocator.hpp>
 #include <TL/Assert.hpp>
@@ -17,7 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace RHI::WebGPU
+namespace neon::gpu::webgpu
 {
     inline constexpr size_t MaxCommandListsPerPool = 64;
     inline constexpr size_t MaxBindingsPerGroup = 32;
@@ -132,7 +132,7 @@ namespace RHI::WebGPU
         SwapchainConfigureInfo configuration = {};
     };
 
-    struct ICommandPool : RHI::CommandPool
+    struct ICommandPool : gpu::CommandPool
     {
         IDevice* device = nullptr;
         TL::InlineVector<ICommandList*, MaxCommandListsPerPool> commandLists;
@@ -147,7 +147,7 @@ namespace RHI::WebGPU
     };
 
     // Transfer commands go to the command encoder itself, so only the passes have an encoder of their own.
-    struct ICommandList : RHI::CommandList
+    struct ICommandList : gpu::CommandList
     {
         void _reset();
 
@@ -162,12 +162,12 @@ namespace RHI::WebGPU
         PassType pass = PassType::Transfer;
     };
 
-    struct IQueue : RHI::Queue
+    struct IQueue : gpu::Queue
     {
         WGPUQueue m_queue = nullptr;
     };
 
-    struct IDevice : RHI::Device
+    struct IDevice : gpu::Device
     {
         DeviceFeatures m_features = {};
         DeviceLimits m_limits = {};
@@ -1372,7 +1372,7 @@ namespace RHI::WebGPU
         image->size = createInfo.size;
         image->format = createInfo.format;
         image->type = createInfo.type;
-        FormatInfo formatInfo = GetFormatInfo(image->format);
+        FormatInfo formatInfo = getFormatInfo(image->format);
         image->subresources = ImageSubresourceRange{
             .imageAspects = formatInfo.hasDepth || formatInfo.hasStencil
                                 ? (formatInfo.hasDepth && formatInfo.hasStencil ? ImageAspect::DepthStencil : formatInfo.hasDepth ? ImageAspect::Depth
@@ -1694,7 +1694,7 @@ namespace RHI::WebGPU
 
     inline static WGPUColor _makeClearColor(Format format, const ClearValue& value)
     {
-        FormatInfo formatInfo = GetFormatInfo(format);
+        FormatInfo formatInfo = getFormatInfo(format);
         if (formatInfo.type == FormatType::Integer && !formatInfo.isSigned)
         {
             return WGPUColor{
@@ -1868,7 +1868,7 @@ namespace RHI::WebGPU
 
         // Color-only passes have no depth view; hand WebGPU no attachment rather than an empty one.
         auto* depthView = (IImageView*)beginInfo.depthStencilAttachment.view;
-        FormatInfo formatInfo = depthView ? GetFormatInfo(depthView->format) : FormatInfo{};
+        FormatInfo formatInfo = depthView ? getFormatInfo(depthView->format) : FormatInfo{};
         WGPURenderPassDepthStencilAttachment depthAttachment{
             .nextInChain = nullptr,
             .view = depthView ? depthView->handle : nullptr,
@@ -2339,4 +2339,4 @@ namespace RHI::WebGPU
         std::abort();
 #endif
     }
-} // namespace RHI::WebGPU
+} // namespace neon::gpu::webgpu

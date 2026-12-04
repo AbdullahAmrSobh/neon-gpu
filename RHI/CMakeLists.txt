@@ -38,7 +38,7 @@ elseif(RHI_BACKEND_METAL)
 endif()
 
 add_library(RHI STATIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/Include/RHI/RHI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/Include/neon-gpu/neon-gpu.h
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/RHI.cpp
     $<IF:$<BOOL:${RHI_BACKEND_DYNAMIC}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/dynamic.inl,>
     $<IF:$<BOOL:${RHI_BACKEND_VULKAN}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/vulkan.inl,>
@@ -46,7 +46,7 @@ add_library(RHI STATIC
     $<IF:$<BOOL:${RHI_BACKEND_WEBGPU}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/webgpu.inl,>
     $<IF:$<BOOL:${RHI_BACKEND_METAL}>,${CMAKE_CURRENT_SOURCE_DIR}/Source/backends/metal.inl,>
 )
-add_library(RHI::RHI ALIAS RHI)
+add_library(neon::gpu ALIAS RHI)
 
 target_include_directories(RHI
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Include/"
@@ -63,7 +63,7 @@ endif()
 
 include(GenerateExportHeader)
 generate_export_header(RHI
-    EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/Export/RHI/Export.hpp
+    EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/Export/neon-gpu/export.h
     EXPORT_MACRO_NAME RHI_EXPORT
     CUSTOM_CONTENT_FROM_VARIABLE pragma_suppress_c4251
 )

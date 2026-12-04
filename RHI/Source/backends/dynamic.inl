@@ -22,7 +22,7 @@
 
 #include <TL/Log.hpp>
 
-namespace RHI::Dynamic
+namespace neon::gpu::dynamic
 {
     using IDevice      = Device;
     using IQueue       = Queue;
@@ -147,166 +147,170 @@ namespace RHI::Dynamic
     define_rhi_pfn(cmdEndQuery, void, CommandList*, QueryPool*, uint32_t);
     define_rhi_pfn(cmdResolveQueries, void, CommandList*, QueryPool*, uint32_t, uint32_t, Buffer*, uint64_t);
 #undef define_rhi_pfn
-} // namespace RHI::Dynamic
+} // namespace neon::gpu::dynamic
 
-// Outside RHI::Dynamic so the unqualified calls skip its pointers and find the backend's functions by ADL.
-namespace RHI::DynamicBinding
+// Outside gpu::dynamic so the unqualified calls skip its pointers and find the backend's functions by ADL.
+namespace neon::gpu::dynamicBinding
 {
     template<typename IDevice, typename IQueue, typename ICommandPool, typename ICommandList>
     inline static void bindBackend()
     {
         // clang-format off
-        Dynamic::destroyDevice = [](Device* self) { return destroyDevice((IDevice*)self); };
-        Dynamic::deviceWaitIdle = [](Device* self) { return deviceWaitIdle((IDevice*)self); };
-        Dynamic::queueBeginAnnotation = [](Queue* self, auto... args) { return queueBeginAnnotation((IQueue*)self, args...); };
-        Dynamic::queueEndAnnotation = [](Queue* self) { return queueEndAnnotation((IQueue*)self); };
-        Dynamic::queueInsertAnnotation = [](Queue* self, auto... args) { return queueInsertAnnotation((IQueue*)self, args...); };
-        Dynamic::queueSubmit = [](Queue* self, auto... args) { return queueSubmit((IQueue*)self, args...); };
-        Dynamic::queueWaitIdle = [](Queue* self) { return queueWaitIdle((IQueue*)self); };
-        Dynamic::queueWaitFence = [](Queue* self, auto... args) { return queueWaitFence((IQueue*)self, args...); };
-        Dynamic::deviceGetBackend = [](const Device* self) { return deviceGetBackend((IDevice*)self); };
-        Dynamic::deviceGetFeatures = [](const Device* self) { return deviceGetFeatures((IDevice*)self); };
-        Dynamic::deviceGetLimits = [](const Device* self) { return deviceGetLimits((IDevice*)self); };
-        Dynamic::deviceGarbageCollect = [](Device* self, auto... args) { return deviceGarbageCollect((IDevice*)self, args...); };
-        Dynamic::deviceGetNativeHandle = [](Device* self, auto... args) { return deviceGetNativeHandle((IDevice*)self, args...); };
-        Dynamic::deviceGetQueue = [](Device* self, auto... args) { return deviceGetQueue((IDevice*)self, args...); };
-        Dynamic::createShaderModule = [](Device* self, auto... args) { return createShaderModule((IDevice*)self, args...); };
-        Dynamic::destroyShaderModule = [](Device* self, auto... args) { return destroyShaderModule((IDevice*)self, args...); };
-        Dynamic::createBindGroupLayout = [](Device* self, auto... args) { return createBindGroupLayout((IDevice*)self, args...); };
-        Dynamic::destroyBindGroupLayout = [](Device* self, auto... args) { return destroyBindGroupLayout((IDevice*)self, args...); };
-        Dynamic::createBindGroup = [](Device* self, auto... args) { return createBindGroup((IDevice*)self, args...); };
-        Dynamic::destroyBindGroup = [](Device* self, auto... args) { return destroyBindGroup((IDevice*)self, args...); };
-        Dynamic::bindGroupUpdate = [](Device* self, auto... args) { return bindGroupUpdate((IDevice*)self, args...); };
-        Dynamic::createPipelineLayout = [](Device* self, auto... args) { return createPipelineLayout((IDevice*)self, args...); };
-        Dynamic::destroyPipelineLayout = [](Device* self, auto... args) { return destroyPipelineLayout((IDevice*)self, args...); };
-        Dynamic::createGraphicsPipeline = [](Device* self, auto... args) { return createGraphicsPipeline((IDevice*)self, args...); };
-        Dynamic::destroyGraphicsPipeline = [](Device* self, auto... args) { return destroyGraphicsPipeline((IDevice*)self, args...); };
-        Dynamic::createComputePipeline = [](Device* self, auto... args) { return createComputePipeline((IDevice*)self, args...); };
-        Dynamic::destroyComputePipeline = [](Device* self, auto... args) { return destroyComputePipeline((IDevice*)self, args...); };
-        Dynamic::createRayTracingPipeline = [](Device* self, auto... args) { return createRayTracingPipeline((IDevice*)self, args...); };
-        Dynamic::destroyRayTracingPipeline = [](Device* self, auto... args) { return destroyRayTracingPipeline((IDevice*)self, args...); };
-        Dynamic::rayTracingPipelineGetShaderBindingTableEntry = [](Device* self, auto... args) { return rayTracingPipelineGetShaderBindingTableEntry((IDevice*)self, args...); };
-        Dynamic::createBuffer = [](Device* self, auto... args) { return createBuffer((IDevice*)self, args...); };
-        Dynamic::destroyBuffer = [](Device* self, auto... args) { return destroyBuffer((IDevice*)self, args...); };
-        Dynamic::bufferGetDeviceAddress = [](Device* self, auto... args) { return bufferGetDeviceAddress((IDevice*)self, args...); };
-        Dynamic::bufferMap = [](Device* self, auto... args) { return bufferMap((IDevice*)self, args...); };
-        Dynamic::bufferUnmap = [](Device* self, auto... args) { return bufferUnmap((IDevice*)self, args...); };
-        Dynamic::bufferFlush = [](Device* self, auto... args) { return bufferFlush((IDevice*)self, args...); };
-        Dynamic::bufferWriteMapped = [](Device* self, auto... args) { return bufferWriteMapped((IDevice*)self, args...); };
-        Dynamic::bufferReadMapped = [](Device* self, auto... args) { return bufferReadMapped((IDevice*)self, args...); };
-        Dynamic::createImage = [](Device* self, auto... args) { return createImage((IDevice*)self, args...); };
-        Dynamic::destroyImage = [](Device* self, auto... args) { return destroyImage((IDevice*)self, args...); };
-        Dynamic::createImageView = [](Device* self, auto... args) { return createImageView((IDevice*)self, args...); };
-        Dynamic::destroyImageView = [](Device* self, auto... args) { return destroyImageView((IDevice*)self, args...); };
-        Dynamic::createSampler = [](Device* self, auto... args) { return createSampler((IDevice*)self, args...); };
-        Dynamic::destroySampler = [](Device* self, auto... args) { return destroySampler((IDevice*)self, args...); };
-        Dynamic::createAccelerationStructure = [](Device* self, auto... args) { return createAccelerationStructure((IDevice*)self, args...); };
-        Dynamic::destroyAccelerationStructure = [](Device* self, auto... args) { return destroyAccelerationStructure((IDevice*)self, args...); };
-        Dynamic::accelerationStructureGetDeviceAddress = [](Device* self, auto... args) { return accelerationStructureGetDeviceAddress((IDevice*)self, args...); };
-        Dynamic::accelerationStructureGetSizesInfo = [](Device* self, auto... args) { return accelerationStructureGetSizesInfo((IDevice*)self, args...); };
-        Dynamic::createMicromap = [](Device* self, auto... args) { return createMicromap((IDevice*)self, args...); };
-        Dynamic::destroyMicromap = [](Device* self, auto... args) { return destroyMicromap((IDevice*)self, args...); };
-        Dynamic::createCommandPool = [](Device* self, auto... args) { return createCommandPool((IDevice*)self, args...); };
-        Dynamic::destroyCommandPool = [](Device* self, auto... args) { return destroyCommandPool((IDevice*)self, args...); };
-        Dynamic::createFence = [](Device* self, auto... args) { return createFence((IDevice*)self, args...); };
-        Dynamic::destroyFence = [](Device* self, auto... args) { return destroyFence((IDevice*)self, args...); };
-        Dynamic::fenceGetValue = [](Device* self, auto... args) { return fenceGetValue((IDevice*)self, args...); };
-        Dynamic::createQueryPool = [](Device* self, auto... args) { return createQueryPool((IDevice*)self, args...); };
-        Dynamic::destroyQueryPool = [](Device* self, auto... args) { return destroyQueryPool((IDevice*)self, args...); };
-        Dynamic::createSwapchain = [](Device* self, auto... args) { return createSwapchain((IDevice*)self, args...); };
-        Dynamic::destroySwapchain = [](Device* self, auto... args) { return destroySwapchain((IDevice*)self, args...); };
-        Dynamic::swapchainGetImagesCount = [](Device* self, auto... args) { return swapchainGetImagesCount((IDevice*)self, args...); };
-        Dynamic::swapchainAcquireImage = [](Device* self, auto... args) { return swapchainAcquireImage((IDevice*)self, args...); };
-        Dynamic::swapchainGetSurfaceCapabilities = [](Device* self, auto... args) { return swapchainGetSurfaceCapabilities((IDevice*)self, args...); };
-        Dynamic::swapchainResize = [](Device* self, auto... args) { return swapchainResize((IDevice*)self, args...); };
-        Dynamic::swapchainConfigure = [](Device* self, auto... args) { return swapchainConfigure((IDevice*)self, args...); };
-        Dynamic::commandPoolReset = [](CommandPool* self) { return commandPoolReset((ICommandPool*)self); };
-        Dynamic::commandPoolAllocate = [](CommandPool* self) { return commandPoolAllocate((ICommandPool*)self); };
-        Dynamic::cmdBegin = [](CommandList* self) { return cmdBegin((ICommandList*)self); };
-        Dynamic::cmdEnd = [](CommandList* self) { return cmdEnd((ICommandList*)self); };
-        Dynamic::cmdPushDebugMarker = [](CommandList* self, auto... args) { return cmdPushDebugMarker((ICommandList*)self, args...); };
-        Dynamic::cmdPopDebugMarker = [](CommandList* self) { return cmdPopDebugMarker((ICommandList*)self); };
-        Dynamic::cmdInsertDebugMarker = [](CommandList* self, auto... args) { return cmdInsertDebugMarker((ICommandList*)self, args...); };
-        Dynamic::cmdAddPipelineBarrier = [](CommandList* self, auto... args) { return cmdAddPipelineBarrier((ICommandList*)self, args...); };
-        Dynamic::cmdBeginRenderPass = [](CommandList* self, auto... args) { return cmdBeginRenderPass((ICommandList*)self, args...); };
-        Dynamic::cmdEndRenderPass = [](CommandList* self) { return cmdEndRenderPass((ICommandList*)self); };
-        Dynamic::cmdBeginComputePass = [](CommandList* self, auto... args) { return cmdBeginComputePass((ICommandList*)self, args...); };
-        Dynamic::cmdEndComputePass = [](CommandList* self) { return cmdEndComputePass((ICommandList*)self); };
-        Dynamic::cmdBeginConditionalCommands = [](CommandList* self, auto... args) { return cmdBeginConditionalCommands((ICommandList*)self, args...); };
-        Dynamic::cmdEndConditionalCommands = [](CommandList* self) { return cmdEndConditionalCommands((ICommandList*)self); };
-        Dynamic::cmdExecute = [](CommandList* self, auto... args) { return cmdExecute((ICommandList*)self, args...); };
-        Dynamic::cmdBindPipelineLayout = [](CommandList* self, auto... args) { return cmdBindPipelineLayout((ICommandList*)self, args...); };
-        Dynamic::cmdSetPushConstants = [](CommandList* self, auto... args) { return cmdSetPushConstants((ICommandList*)self, args...); };
-        Dynamic::cmdPushBindGroup = [](CommandList* self, auto... args) { return cmdPushBindGroup((ICommandList*)self, args...); };
-        Dynamic::cmdSetBindGroups = [](CommandList* self, auto... args) { return cmdSetBindGroups((ICommandList*)self, args...); };
-        Dynamic::cmdBindGraphicsPipeline = [](CommandList* self, auto... args) { return cmdBindGraphicsPipeline((ICommandList*)self, args...); };
-        Dynamic::cmdBindComputePipeline = [](CommandList* self, auto... args) { return cmdBindComputePipeline((ICommandList*)self, args...); };
-        Dynamic::cmdBindRayTracingPipeline = [](CommandList* self, auto... args) { return cmdBindRayTracingPipeline((ICommandList*)self, args...); };
-        Dynamic::cmdSetViewport = [](CommandList* self, auto... args) { return cmdSetViewport((ICommandList*)self, args...); };
-        Dynamic::cmdSetScissor = [](CommandList* self, auto... args) { return cmdSetScissor((ICommandList*)self, args...); };
-        Dynamic::cmdBindVertexBuffers = [](CommandList* self, auto... args) { return cmdBindVertexBuffers((ICommandList*)self, args...); };
-        Dynamic::cmdBindIndexBuffer = [](CommandList* self, auto... args) { return cmdBindIndexBuffer((ICommandList*)self, args...); };
-        Dynamic::cmdDraw = [](CommandList* self, auto... args) { return cmdDraw((ICommandList*)self, args...); };
-        Dynamic::cmdDrawIndexed = [](CommandList* self, auto... args) { return cmdDrawIndexed((ICommandList*)self, args...); };
-        Dynamic::cmdDrawMeshTasks = [](CommandList* self, auto... args) { return cmdDrawMeshTasks((ICommandList*)self, args...); };
-        Dynamic::cmdDrawIndirect = [](CommandList* self, auto... args) { return cmdDrawIndirect((ICommandList*)self, args...); };
-        Dynamic::cmdDrawIndexedIndirect = [](CommandList* self, auto... args) { return cmdDrawIndexedIndirect((ICommandList*)self, args...); };
-        Dynamic::cmdDrawMeshTasksIndirect = [](CommandList* self, auto... args) { return cmdDrawMeshTasksIndirect((ICommandList*)self, args...); };
-        Dynamic::cmdDispatch = [](CommandList* self, auto... args) { return cmdDispatch((ICommandList*)self, args...); };
-        Dynamic::cmdDispatchIndirect = [](CommandList* self, auto... args) { return cmdDispatchIndirect((ICommandList*)self, args...); };
-        Dynamic::cmdDispatchRays = [](CommandList* self, auto... args) { return cmdDispatchRays((ICommandList*)self, args...); };
-        Dynamic::cmdDispatchRaysIndirect = [](CommandList* self, auto... args) { return cmdDispatchRaysIndirect((ICommandList*)self, args...); };
-        Dynamic::cmdCopyBuffer = [](CommandList* self, auto... args) { return cmdCopyBuffer((ICommandList*)self, args...); };
-        Dynamic::cmdCopyImage = [](CommandList* self, auto... args) { return cmdCopyImage((ICommandList*)self, args...); };
-        Dynamic::cmdCopyImageToBuffer = [](CommandList* self, auto... args) { return cmdCopyImageToBuffer((ICommandList*)self, args...); };
-        Dynamic::cmdCopyBufferToImage = [](CommandList* self, auto... args) { return cmdCopyBufferToImage((ICommandList*)self, args...); };
-        Dynamic::cmdCopyAccelerationStructure = [](CommandList* self, auto... args) { return cmdCopyAccelerationStructure((ICommandList*)self, args...); };
-        Dynamic::cmdCopyMicromap = [](CommandList* self, auto... args) { return cmdCopyMicromap((ICommandList*)self, args...); };
-        Dynamic::cmdClearBuffer = [](CommandList* self, auto... args) { return cmdClearBuffer((ICommandList*)self, args...); };
-        Dynamic::cmdBuildTlas = [](CommandList* self, auto... args) { return cmdBuildTlas((ICommandList*)self, args...); };
-        Dynamic::cmdBuildBlas = [](CommandList* self, auto... args) { return cmdBuildBlas((ICommandList*)self, args...); };
-        Dynamic::cmdBuildMicromaps = [](CommandList* self, auto... args) { return cmdBuildMicromaps((ICommandList*)self, args...); };
-        Dynamic::cmdWriteAccelerationStructuresSizes = [](CommandList* self, auto... args) { return cmdWriteAccelerationStructuresSizes((ICommandList*)self, args...); };
-        Dynamic::cmdWriteMicromapsSizes = [](CommandList* self, auto... args) { return cmdWriteMicromapsSizes((ICommandList*)self, args...); };
-        Dynamic::cmdResetQueries = [](CommandList* self, auto... args) { return cmdResetQueries((ICommandList*)self, args...); };
-        Dynamic::cmdWriteTimestamp = [](CommandList* self, auto... args) { return cmdWriteTimestamp((ICommandList*)self, args...); };
-        Dynamic::cmdBeginQuery = [](CommandList* self, auto... args) { return cmdBeginQuery((ICommandList*)self, args...); };
-        Dynamic::cmdEndQuery = [](CommandList* self, auto... args) { return cmdEndQuery((ICommandList*)self, args...); };
-        Dynamic::cmdResolveQueries = [](CommandList* self, auto... args) { return cmdResolveQueries((ICommandList*)self, args...); };
+        dynamic::deviceWaitIdle = [](Device* self) { return deviceWaitIdle((IDevice*)self); };
+        dynamic::queueBeginAnnotation = [](Queue* self, auto... args) { return queueBeginAnnotation((IQueue*)self, args...); };
+        dynamic::queueEndAnnotation = [](Queue* self) { return queueEndAnnotation((IQueue*)self); };
+        dynamic::queueInsertAnnotation = [](Queue* self, auto... args) { return queueInsertAnnotation((IQueue*)self, args...); };
+        dynamic::queueSubmit = [](Queue* self, auto... args) { return queueSubmit((IQueue*)self, args...); };
+        dynamic::queueWaitIdle = [](Queue* self) { return queueWaitIdle((IQueue*)self); };
+        dynamic::queueWaitFence = [](Queue* self, auto... args) { return queueWaitFence((IQueue*)self, args...); };
+        dynamic::deviceGetBackend = [](const Device* self) { return deviceGetBackend((IDevice*)self); };
+        dynamic::deviceGetFeatures = [](const Device* self) { return deviceGetFeatures((IDevice*)self); };
+        dynamic::deviceGetLimits = [](const Device* self) { return deviceGetLimits((IDevice*)self); };
+        dynamic::deviceGarbageCollect = [](Device* self, auto... args) { return deviceGarbageCollect((IDevice*)self, args...); };
+        dynamic::deviceGetNativeHandle = [](Device* self, auto... args) { return deviceGetNativeHandle((IDevice*)self, args...); };
+        dynamic::deviceGetQueue = [](Device* self, auto... args) { return deviceGetQueue((IDevice*)self, args...); };
+        dynamic::createShaderModule = [](Device* self, auto... args) { return createShaderModule((IDevice*)self, args...); };
+        dynamic::destroyShaderModule = [](Device* self, auto... args) { return destroyShaderModule((IDevice*)self, args...); };
+        dynamic::createBindGroupLayout = [](Device* self, auto... args) { return createBindGroupLayout((IDevice*)self, args...); };
+        dynamic::destroyBindGroupLayout = [](Device* self, auto... args) { return destroyBindGroupLayout((IDevice*)self, args...); };
+        dynamic::createBindGroup = [](Device* self, auto... args) { return createBindGroup((IDevice*)self, args...); };
+        dynamic::destroyBindGroup = [](Device* self, auto... args) { return destroyBindGroup((IDevice*)self, args...); };
+        dynamic::bindGroupUpdate = [](Device* self, auto... args) { return bindGroupUpdate((IDevice*)self, args...); };
+        dynamic::createPipelineLayout = [](Device* self, auto... args) { return createPipelineLayout((IDevice*)self, args...); };
+        dynamic::destroyPipelineLayout = [](Device* self, auto... args) { return destroyPipelineLayout((IDevice*)self, args...); };
+        dynamic::createGraphicsPipeline = [](Device* self, auto... args) { return createGraphicsPipeline((IDevice*)self, args...); };
+        dynamic::destroyGraphicsPipeline = [](Device* self, auto... args) { return destroyGraphicsPipeline((IDevice*)self, args...); };
+        dynamic::createComputePipeline = [](Device* self, auto... args) { return createComputePipeline((IDevice*)self, args...); };
+        dynamic::destroyComputePipeline = [](Device* self, auto... args) { return destroyComputePipeline((IDevice*)self, args...); };
+        dynamic::createRayTracingPipeline = [](Device* self, auto... args) { return createRayTracingPipeline((IDevice*)self, args...); };
+        dynamic::destroyRayTracingPipeline = [](Device* self, auto... args) { return destroyRayTracingPipeline((IDevice*)self, args...); };
+        dynamic::rayTracingPipelineGetShaderBindingTableEntry = [](Device* self, auto... args) { return rayTracingPipelineGetShaderBindingTableEntry((IDevice*)self, args...); };
+        dynamic::createBuffer = [](Device* self, auto... args) { return createBuffer((IDevice*)self, args...); };
+        dynamic::destroyBuffer = [](Device* self, auto... args) { return destroyBuffer((IDevice*)self, args...); };
+        dynamic::bufferGetDeviceAddress = [](Device* self, auto... args) { return bufferGetDeviceAddress((IDevice*)self, args...); };
+        dynamic::bufferMap = [](Device* self, auto... args) { return bufferMap((IDevice*)self, args...); };
+        dynamic::bufferUnmap = [](Device* self, auto... args) { return bufferUnmap((IDevice*)self, args...); };
+        dynamic::bufferFlush = [](Device* self, auto... args) { return bufferFlush((IDevice*)self, args...); };
+        dynamic::bufferWriteMapped = [](Device* self, auto... args) { return bufferWriteMapped((IDevice*)self, args...); };
+        dynamic::bufferReadMapped = [](Device* self, auto... args) { return bufferReadMapped((IDevice*)self, args...); };
+        dynamic::createImage = [](Device* self, auto... args) { return createImage((IDevice*)self, args...); };
+        dynamic::destroyImage = [](Device* self, auto... args) { return destroyImage((IDevice*)self, args...); };
+        dynamic::createImageView = [](Device* self, auto... args) { return createImageView((IDevice*)self, args...); };
+        dynamic::destroyImageView = [](Device* self, auto... args) { return destroyImageView((IDevice*)self, args...); };
+        dynamic::createSampler = [](Device* self, auto... args) { return createSampler((IDevice*)self, args...); };
+        dynamic::destroySampler = [](Device* self, auto... args) { return destroySampler((IDevice*)self, args...); };
+        dynamic::createAccelerationStructure = [](Device* self, auto... args) { return createAccelerationStructure((IDevice*)self, args...); };
+        dynamic::destroyAccelerationStructure = [](Device* self, auto... args) { return destroyAccelerationStructure((IDevice*)self, args...); };
+        dynamic::accelerationStructureGetDeviceAddress = [](Device* self, auto... args) { return accelerationStructureGetDeviceAddress((IDevice*)self, args...); };
+        dynamic::accelerationStructureGetSizesInfo = [](Device* self, auto... args) { return accelerationStructureGetSizesInfo((IDevice*)self, args...); };
+        dynamic::createMicromap = [](Device* self, auto... args) { return createMicromap((IDevice*)self, args...); };
+        dynamic::destroyMicromap = [](Device* self, auto... args) { return destroyMicromap((IDevice*)self, args...); };
+        dynamic::createCommandPool = [](Device* self, auto... args) { return createCommandPool((IDevice*)self, args...); };
+        dynamic::destroyCommandPool = [](Device* self, auto... args) { return destroyCommandPool((IDevice*)self, args...); };
+        dynamic::createFence = [](Device* self, auto... args) { return createFence((IDevice*)self, args...); };
+        dynamic::destroyFence = [](Device* self, auto... args) { return destroyFence((IDevice*)self, args...); };
+        dynamic::fenceGetValue = [](Device* self, auto... args) { return fenceGetValue((IDevice*)self, args...); };
+        dynamic::createQueryPool = [](Device* self, auto... args) { return createQueryPool((IDevice*)self, args...); };
+        dynamic::destroyQueryPool = [](Device* self, auto... args) { return destroyQueryPool((IDevice*)self, args...); };
+        dynamic::createSwapchain = [](Device* self, auto... args) { return createSwapchain((IDevice*)self, args...); };
+        dynamic::destroySwapchain = [](Device* self, auto... args) { return destroySwapchain((IDevice*)self, args...); };
+        dynamic::swapchainGetImagesCount = [](Device* self, auto... args) { return swapchainGetImagesCount((IDevice*)self, args...); };
+        dynamic::swapchainAcquireImage = [](Device* self, auto... args) { return swapchainAcquireImage((IDevice*)self, args...); };
+        dynamic::swapchainGetSurfaceCapabilities = [](Device* self, auto... args) { return swapchainGetSurfaceCapabilities((IDevice*)self, args...); };
+        dynamic::swapchainResize = [](Device* self, auto... args) { return swapchainResize((IDevice*)self, args...); };
+        dynamic::swapchainConfigure = [](Device* self, auto... args) { return swapchainConfigure((IDevice*)self, args...); };
+        dynamic::commandPoolReset = [](CommandPool* self) { return commandPoolReset((ICommandPool*)self); };
+        dynamic::commandPoolAllocate = [](CommandPool* self) { return commandPoolAllocate((ICommandPool*)self); };
+        dynamic::cmdBegin = [](CommandList* self) { return cmdBegin((ICommandList*)self); };
+        dynamic::cmdEnd = [](CommandList* self) { return cmdEnd((ICommandList*)self); };
+        dynamic::cmdPushDebugMarker = [](CommandList* self, auto... args) { return cmdPushDebugMarker((ICommandList*)self, args...); };
+        dynamic::cmdPopDebugMarker = [](CommandList* self) { return cmdPopDebugMarker((ICommandList*)self); };
+        dynamic::cmdInsertDebugMarker = [](CommandList* self, auto... args) { return cmdInsertDebugMarker((ICommandList*)self, args...); };
+        dynamic::cmdAddPipelineBarrier = [](CommandList* self, auto... args) { return cmdAddPipelineBarrier((ICommandList*)self, args...); };
+        dynamic::cmdBeginRenderPass = [](CommandList* self, auto... args) { return cmdBeginRenderPass((ICommandList*)self, args...); };
+        dynamic::cmdEndRenderPass = [](CommandList* self) { return cmdEndRenderPass((ICommandList*)self); };
+        dynamic::cmdBeginComputePass = [](CommandList* self, auto... args) { return cmdBeginComputePass((ICommandList*)self, args...); };
+        dynamic::cmdEndComputePass = [](CommandList* self) { return cmdEndComputePass((ICommandList*)self); };
+        dynamic::cmdBeginConditionalCommands = [](CommandList* self, auto... args) { return cmdBeginConditionalCommands((ICommandList*)self, args...); };
+        dynamic::cmdEndConditionalCommands = [](CommandList* self) { return cmdEndConditionalCommands((ICommandList*)self); };
+        dynamic::cmdExecute = [](CommandList* self, auto... args) { return cmdExecute((ICommandList*)self, args...); };
+        dynamic::cmdBindPipelineLayout = [](CommandList* self, auto... args) { return cmdBindPipelineLayout((ICommandList*)self, args...); };
+        dynamic::cmdSetPushConstants = [](CommandList* self, auto... args) { return cmdSetPushConstants((ICommandList*)self, args...); };
+        dynamic::cmdPushBindGroup = [](CommandList* self, auto... args) { return cmdPushBindGroup((ICommandList*)self, args...); };
+        dynamic::cmdSetBindGroups = [](CommandList* self, auto... args) { return cmdSetBindGroups((ICommandList*)self, args...); };
+        dynamic::cmdBindGraphicsPipeline = [](CommandList* self, auto... args) { return cmdBindGraphicsPipeline((ICommandList*)self, args...); };
+        dynamic::cmdBindComputePipeline = [](CommandList* self, auto... args) { return cmdBindComputePipeline((ICommandList*)self, args...); };
+        dynamic::cmdBindRayTracingPipeline = [](CommandList* self, auto... args) { return cmdBindRayTracingPipeline((ICommandList*)self, args...); };
+        dynamic::cmdSetViewport = [](CommandList* self, auto... args) { return cmdSetViewport((ICommandList*)self, args...); };
+        dynamic::cmdSetScissor = [](CommandList* self, auto... args) { return cmdSetScissor((ICommandList*)self, args...); };
+        dynamic::cmdBindVertexBuffers = [](CommandList* self, auto... args) { return cmdBindVertexBuffers((ICommandList*)self, args...); };
+        dynamic::cmdBindIndexBuffer = [](CommandList* self, auto... args) { return cmdBindIndexBuffer((ICommandList*)self, args...); };
+        dynamic::cmdDraw = [](CommandList* self, auto... args) { return cmdDraw((ICommandList*)self, args...); };
+        dynamic::cmdDrawIndexed = [](CommandList* self, auto... args) { return cmdDrawIndexed((ICommandList*)self, args...); };
+        dynamic::cmdDrawMeshTasks = [](CommandList* self, auto... args) { return cmdDrawMeshTasks((ICommandList*)self, args...); };
+        dynamic::cmdDrawIndirect = [](CommandList* self, auto... args) { return cmdDrawIndirect((ICommandList*)self, args...); };
+        dynamic::cmdDrawIndexedIndirect = [](CommandList* self, auto... args) { return cmdDrawIndexedIndirect((ICommandList*)self, args...); };
+        dynamic::cmdDrawMeshTasksIndirect = [](CommandList* self, auto... args) { return cmdDrawMeshTasksIndirect((ICommandList*)self, args...); };
+        dynamic::cmdDispatch = [](CommandList* self, auto... args) { return cmdDispatch((ICommandList*)self, args...); };
+        dynamic::cmdDispatchIndirect = [](CommandList* self, auto... args) { return cmdDispatchIndirect((ICommandList*)self, args...); };
+        dynamic::cmdDispatchRays = [](CommandList* self, auto... args) { return cmdDispatchRays((ICommandList*)self, args...); };
+        dynamic::cmdDispatchRaysIndirect = [](CommandList* self, auto... args) { return cmdDispatchRaysIndirect((ICommandList*)self, args...); };
+        dynamic::cmdCopyBuffer = [](CommandList* self, auto... args) { return cmdCopyBuffer((ICommandList*)self, args...); };
+        dynamic::cmdCopyImage = [](CommandList* self, auto... args) { return cmdCopyImage((ICommandList*)self, args...); };
+        dynamic::cmdCopyImageToBuffer = [](CommandList* self, auto... args) { return cmdCopyImageToBuffer((ICommandList*)self, args...); };
+        dynamic::cmdCopyBufferToImage = [](CommandList* self, auto... args) { return cmdCopyBufferToImage((ICommandList*)self, args...); };
+        dynamic::cmdCopyAccelerationStructure = [](CommandList* self, auto... args) { return cmdCopyAccelerationStructure((ICommandList*)self, args...); };
+        dynamic::cmdCopyMicromap = [](CommandList* self, auto... args) { return cmdCopyMicromap((ICommandList*)self, args...); };
+        dynamic::cmdClearBuffer = [](CommandList* self, auto... args) { return cmdClearBuffer((ICommandList*)self, args...); };
+        dynamic::cmdBuildTlas = [](CommandList* self, auto... args) { return cmdBuildTlas((ICommandList*)self, args...); };
+        dynamic::cmdBuildBlas = [](CommandList* self, auto... args) { return cmdBuildBlas((ICommandList*)self, args...); };
+        dynamic::cmdBuildMicromaps = [](CommandList* self, auto... args) { return cmdBuildMicromaps((ICommandList*)self, args...); };
+        dynamic::cmdWriteAccelerationStructuresSizes = [](CommandList* self, auto... args) { return cmdWriteAccelerationStructuresSizes((ICommandList*)self, args...); };
+        dynamic::cmdWriteMicromapsSizes = [](CommandList* self, auto... args) { return cmdWriteMicromapsSizes((ICommandList*)self, args...); };
+        dynamic::cmdResetQueries = [](CommandList* self, auto... args) { return cmdResetQueries((ICommandList*)self, args...); };
+        dynamic::cmdWriteTimestamp = [](CommandList* self, auto... args) { return cmdWriteTimestamp((ICommandList*)self, args...); };
+        dynamic::cmdBeginQuery = [](CommandList* self, auto... args) { return cmdBeginQuery((ICommandList*)self, args...); };
+        dynamic::cmdEndQuery = [](CommandList* self, auto... args) { return cmdEndQuery((ICommandList*)self, args...); };
+        dynamic::cmdResolveQueries = [](CommandList* self, auto... args) { return cmdResolveQueries((ICommandList*)self, args...); };
         // clang-format on
     }
-} // namespace RHI::DynamicBinding
+} // namespace neon::gpu::dynamicBinding
 
-namespace RHI::Dynamic
+namespace neon::gpu::dynamic
 {
     inline static Device* createDevice(BackendType backend, const ApplicationInfo& appInfo)
     {
         TL::LogInfo("RHI: initializing dynamic dispatch table");
+        // destroyDevice is bound here, not in bindBackend: an unqualified call there would also find gpu::destroyDevice.
         switch (backend)
         {
 #if RHI_BACKEND_VULKAN
         case BackendType::Vulkan1_3:
-            DynamicBinding::bindBackend<Vulkan::IDevice, Vulkan::IQueue, Vulkan::ICommandPool, Vulkan::ICommandList>();
-            return Vulkan::createDevice(backend, appInfo);
+            dynamicBinding::bindBackend<vulkan::IDevice, vulkan::IQueue, vulkan::ICommandPool, vulkan::ICommandList>();
+            destroyDevice = vulkan::destroyDevice;
+            return vulkan::createDevice(backend, appInfo);
 #endif
 #if RHI_BACKEND_D3D12
         case BackendType::DirectX12_2:
-            DynamicBinding::bindBackend<D3D12::IDevice, D3D12::IQueue, D3D12::ICommandPool, D3D12::ICommandList>();
-            return D3D12::createDevice(backend, appInfo);
+            dynamicBinding::bindBackend<d3d12::IDevice, d3d12::IQueue, d3d12::ICommandPool, d3d12::ICommandList>();
+            destroyDevice = d3d12::destroyDevice;
+            return d3d12::createDevice(backend, appInfo);
 #endif
 #if RHI_BACKEND_WEBGPU
         case BackendType::WebGPU:
-            DynamicBinding::bindBackend<WebGPU::IDevice, WebGPU::IQueue, WebGPU::ICommandPool, WebGPU::ICommandList>();
-            return WebGPU::createDevice(backend, appInfo);
+            dynamicBinding::bindBackend<webgpu::IDevice, webgpu::IQueue, webgpu::ICommandPool, webgpu::ICommandList>();
+            destroyDevice = webgpu::destroyDevice;
+            return webgpu::createDevice(backend, appInfo);
 #endif
 #if RHI_BACKEND_METAL
         case BackendType::Metal3:
-            DynamicBinding::bindBackend<Metal::IDevice, Metal::IQueue, Metal::ICommandPool, Metal::ICommandList>();
-            return Metal::createDevice(backend, appInfo);
+            dynamicBinding::bindBackend<metal::IDevice, metal::IQueue, metal::ICommandPool, metal::ICommandList>();
+            destroyDevice = metal::destroyDevice;
+            return metal::createDevice(backend, appInfo);
 #endif
         default:
             TL::LogError("RHI: backend {} is not compiled in", uint32_t(backend));
             return nullptr;
         }
     }
-} // namespace RHI::Dynamic
+} // namespace neon::gpu::dynamic

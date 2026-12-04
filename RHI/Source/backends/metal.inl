@@ -1,6 +1,6 @@
 #pragma once
 
-#include <RHI/RHI.h>
+#include <neon-gpu/neon-gpu.h>
 
 #include <TL/Allocator/Allocator.hpp>
 #include <TL/Assert.hpp>
@@ -27,7 +27,7 @@
 #include <mutex>
 #include <string>
 
-namespace RHI::Metal
+namespace neon::gpu::metal
 {
     namespace Limits
     {
@@ -207,7 +207,7 @@ namespace RHI::Metal
 
     // State goes straight to the pass's encoder and, like WebGPU's, ends with the pass. Transfer commands keep no
     // state: they go to a blit encoder opened on first use.
-    struct ICommandList : RHI::CommandList
+    struct ICommandList : gpu::CommandList
     {
         IDevice*             device                                  = nullptr;
         ICommandPool*        pool                                    = nullptr;
@@ -226,7 +226,7 @@ namespace RHI::Metal
         uint8_t              pushConstants[Limits::PushConstantSize] = {}; // setBytes takes the whole block
     };
 
-    struct ICommandPool : RHI::CommandPool
+    struct ICommandPool : gpu::CommandPool
     {
         IDevice*                                                     device          = nullptr;
         IQueue*                                                      queue           = nullptr;
@@ -281,7 +281,7 @@ namespace RHI::Metal
         void _flush(IDevice* device, uint64_t timeline);
     };
 
-    struct IQueue : RHI::Queue
+    struct IQueue : gpu::Queue
     {
         IDevice*             m_device          = nullptr;
         MTL::CommandQueue*   m_queue           = nullptr;
@@ -290,7 +290,7 @@ namespace RHI::Metal
         std::atomic_uint64_t m_lastSubmitValue = 0;
     };
 
-    struct IDevice : RHI::Device
+    struct IDevice : gpu::Device
     {
         DeviceFeatures             m_features       = {};
         DeviceLimits               m_limits         = {};
@@ -1009,7 +1009,7 @@ namespace RHI::Metal
 
         // A depth-stencil format always attaches both planes, matching cmdBeginRenderPass.
         const Format depthFormat = targets.depth != Format::Unknown ? targets.depth : targets.stencil;
-        const FormatInfo& depthInfo = GetFormatInfo(depthFormat);
+        const FormatInfo& depthInfo = getFormatInfo(depthFormat);
         if (depthInfo.hasDepth)
             descriptor->setDepthAttachmentPixelFormat(_convertFormat(depthFormat));
         if (depthInfo.hasStencil)
@@ -1286,7 +1286,7 @@ namespace RHI::Metal
     inline static Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
     {
         auto* image = TL::constructFrom<IImage>(TL::Context::getDefaultAllocator());
-        const FormatInfo& formatInfo = GetFormatInfo(createInfo.format);
+        const FormatInfo& formatInfo = getFormatInfo(createInfo.format);
 
         TL::Flags<ImageAspect> aspects = ImageAspect::None;
         if (formatInfo.hasDepth) aspects |= ImageAspect::Depth;
@@ -1883,7 +1883,7 @@ namespace RHI::Metal
             MTL::RenderPassColorAttachmentDescriptor* color = descriptor->colorAttachments()->object(index);
             color->setTexture(view->texture);
             color->setLoadAction(_convertLoadOp(attachment.loadOp));
-            const FormatInfo& formatInfo = GetFormatInfo(view->format);
+            const FormatInfo& formatInfo = getFormatInfo(view->format);
             if (formatInfo.type == FormatType::Integer)
             {
                 const ClearValue& clear = attachment.clearValue;
@@ -1912,7 +1912,7 @@ namespace RHI::Metal
         const DepthStencilAttachment& depthAttachment = beginInfo.depthStencilAttachment;
         if (auto* depthView = (IImageView*)depthAttachment.view)
         {
-            const FormatInfo& formatInfo = GetFormatInfo(depthView->image->format);
+            const FormatInfo& formatInfo = getFormatInfo(depthView->image->format);
             MTL::Texture* texture = depthView->image->texture;
             if (formatInfo.hasDepth)
             {
@@ -2248,7 +2248,7 @@ namespace RHI::Metal
     inline static BufferImageCopy _getBufferImageCopy(const ImageCopyInfo& imageInfo, const ImageMemoryLayout& layout)
     {
         auto* image = (const IImage*)imageInfo.image;
-        const FormatInfo& formatInfo = GetFormatInfo(image->format);
+        const FormatInfo& formatInfo = getFormatInfo(image->format);
         const uint32_t width = std::max(std::max(image->size.width >> imageInfo.mipLevel, 1u) - uint32_t(imageInfo.offset.x), 1u);
         const uint32_t height = std::max(std::max(image->size.height >> imageInfo.mipLevel, 1u) - uint32_t(imageInfo.offset.y), 1u);
         const uint32_t depth = image->type == ImageType::Image3D ? std::max(std::max(image->size.depth >> imageInfo.mipLevel, 1u) - uint32_t(imageInfo.offset.z), 1u) : 1u;
@@ -2360,4 +2360,4 @@ namespace RHI::Metal
     inline static void cmdResolveQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
     {
     }
-} // namespace RHI::Metal
+} // namespace neon::gpu::metal

@@ -1,27 +1,27 @@
-#include "RHI/RHI.h"
+#include "neon-gpu/neon-gpu.h"
 
 #if RHI_COMPILE_BACKEND_DYNAMIC
     #include "backends/dynamic.inl"
-namespace Impl = RHI::Dynamic;
+namespace Impl = ::neon::gpu::dynamic;
 #elif RHI_COMPILE_BACKEND_VULKAN
     #include "backends/vulkan.inl"
-namespace Impl = RHI::Vulkan;
+namespace Impl = ::neon::gpu::vulkan;
 #elif RHI_COMPILE_BACKEND_D3D12
     #include "backends/d3d12.inl"
-namespace Impl = RHI::D3D12;
+namespace Impl = ::neon::gpu::d3d12;
 #elif RHI_COMPILE_BACKEND_WEBGPU
     #include "backends/webgpu.inl"
-namespace Impl = RHI::WebGPU;
+namespace Impl = ::neon::gpu::webgpu;
 #elif RHI_COMPILE_BACKEND_METAL
     #include "backends/metal.inl"
-namespace Impl = RHI::Metal;
+namespace Impl = ::neon::gpu::metal;
 #else
     #error "No RHI backend selected"
 #endif
 
 #include <tracy/Tracy.hpp>
 
-namespace RHI
+namespace neon::gpu
 {
     inline static constexpr uint32_t TracyZoneColor = 0xFF1493;
 
@@ -103,7 +103,7 @@ namespace RHI
 
     // clang-format on
 
-    const FormatInfo& GetFormatInfo(Format format)
+    const FormatInfo& getFormatInfo(Format format)
     {
         static_assert(
             sizeof(k_FormatInfoLUT) / sizeof(FormatInfo) == size_t(Format::COUNT),
@@ -116,712 +116,712 @@ namespace RHI
         return info;
     }
 
-    void Queue::BeginAnnotation(const char* name, uint32_t bgra)
+    void Queue::beginAnnotation(const char* name, uint32_t bgra)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueBeginAnnotation((::Impl::IQueue*)this, name, bgra);
     }
 
-    void Queue::EndAnnotation()
+    void Queue::endAnnotation()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueEndAnnotation((::Impl::IQueue*)this);
     }
 
-    void Queue::InsertAnnotation(const char* name, uint32_t bgra)
+    void Queue::insertAnnotation(const char* name, uint32_t bgra)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueInsertAnnotation((::Impl::IQueue*)this, name, bgra);
     }
 
-    void Queue::Submit(const QueueSubmitInfo& submitInfo)
+    void Queue::submit(const QueueSubmitInfo& submitInfo)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueSubmit((::Impl::IQueue*)this, submitInfo);
     }
 
-    void Queue::WaitIdle()
+    void Queue::waitIdle()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueWaitIdle((::Impl::IQueue*)this);
     }
 
-    void Queue::WaitFence(Fence* fence, uint64_t value)
+    void Queue::waitFence(Fence* fence, uint64_t value)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::queueWaitFence((::Impl::IQueue*)this, fence, value);
     }
 
-    Device* CreateDevice(BackendType backend, const ApplicationInfo& appInfo)
+    Device* createDevice(BackendType backend, const ApplicationInfo& appInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createDevice(backend, appInfo);
     }
 
-    void DestroyDevice(Device* device)
+    void destroyDevice(Device* device)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyDevice(device);
     }
 
-    BackendType Device::GetBackend() const
+    BackendType Device::getBackend() const
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGetBackend((::Impl::IDevice*)this);
     }
 
-    DeviceFeatures Device::GetFeatures() const
+    DeviceFeatures Device::getFeatures() const
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGetFeatures((::Impl::IDevice*)this);
     }
 
-    DeviceLimits Device::GetLimits() const
+    DeviceLimits Device::getLimits() const
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGetLimits((::Impl::IDevice*)this);
     }
 
-    uint64_t Device::GarbageCollect()
+    uint64_t Device::garbageCollect()
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGarbageCollect((::Impl::IDevice*)this, 0);
     }
 
-    uint64_t Device::GetNativeHandle(NativeHandleType type, uint64_t handle)
+    uint64_t Device::getNativeHandle(NativeHandleType type, uint64_t handle)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGetNativeHandle((::Impl::IDevice*)this, type, handle);
     }
 
-    void Device::WaitIdle()
+    void Device::waitIdle()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::deviceWaitIdle((::Impl::IDevice*)this);
     }
 
-    Queue* Device::GetQueue(QueueType queueType)
+    Queue* Device::getQueue(QueueType queueType)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::deviceGetQueue((::Impl::IDevice*)this, queueType);
     }
 
-    ShaderModule* Device::CreateShaderModule(const ShaderModuleCreateInfo& createInfo)
+    ShaderModule* Device::createShaderModule(const ShaderModuleCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createShaderModule((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyShaderModule(ShaderModule* shaderModule)
+    void Device::destroyShaderModule(ShaderModule* shaderModule)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyShaderModule((::Impl::IDevice*)this, shaderModule);
     }
 
-    BindGroupLayout* Device::CreateBindGroupLayout(const BindGroupLayoutCreateInfo& createInfo)
+    BindGroupLayout* Device::createBindGroupLayout(const BindGroupLayoutCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createBindGroupLayout((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyBindGroupLayout(BindGroupLayout* handle)
+    void Device::destroyBindGroupLayout(BindGroupLayout* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyBindGroupLayout((::Impl::IDevice*)this, handle);
     }
 
-    BindGroup* Device::CreateBindGroup(const BindGroupCreateInfo& createInfo)
+    BindGroup* Device::createBindGroup(const BindGroupCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createBindGroup((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyBindGroup(BindGroup* handle)
+    void Device::destroyBindGroup(BindGroup* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyBindGroup((::Impl::IDevice*)this, handle);
     }
 
-    void Device::UpdateBindGroup(BindGroup* handle, const BindGroupUpdateInfo& updateInfo)
+    void Device::updateBindGroup(BindGroup* handle, const BindGroupUpdateInfo& updateInfo)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::bindGroupUpdate((::Impl::IDevice*)this, handle, updateInfo);
     }
 
-    PipelineLayout* Device::CreatePipelineLayout(const PipelineLayoutCreateInfo& createInfo)
+    PipelineLayout* Device::createPipelineLayout(const PipelineLayoutCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createPipelineLayout((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyPipelineLayout(PipelineLayout* handle)
+    void Device::destroyPipelineLayout(PipelineLayout* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyPipelineLayout((::Impl::IDevice*)this, handle);
     }
 
-    GraphicsPipeline* Device::CreateGraphicsPipeline(const GraphicsPipelineCreateInfo& createInfo)
+    GraphicsPipeline* Device::createGraphicsPipeline(const GraphicsPipelineCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createGraphicsPipeline((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyGraphicsPipeline(GraphicsPipeline* handle)
+    void Device::destroyGraphicsPipeline(GraphicsPipeline* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyGraphicsPipeline((::Impl::IDevice*)this, handle);
     }
 
-    ComputePipeline* Device::CreateComputePipeline(const ComputePipelineCreateInfo& createInfo)
+    ComputePipeline* Device::createComputePipeline(const ComputePipelineCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createComputePipeline((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyComputePipeline(ComputePipeline* handle)
+    void Device::destroyComputePipeline(ComputePipeline* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyComputePipeline((::Impl::IDevice*)this, handle);
     }
 
-    RayTracingPipeline* Device::CreateRayTracingPipeline(const RayTracingPipelineCreateInfo& createInfo)
+    RayTracingPipeline* Device::createRayTracingPipeline(const RayTracingPipelineCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createRayTracingPipeline((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyRayTracingPipeline(RayTracingPipeline* handle)
+    void Device::destroyRayTracingPipeline(RayTracingPipeline* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyRayTracingPipeline((::Impl::IDevice*)this, handle);
     }
 
-    void Device::GetShaderBindingTableEntry(RayTracingPipeline* handle, uint32_t group, size_t size, void* dstHandle)
+    void Device::getShaderBindingTableEntry(RayTracingPipeline* handle, uint32_t group, size_t size, void* dstHandle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::rayTracingPipelineGetShaderBindingTableEntry((::Impl::IDevice*)this, handle, group, size, dstHandle);
     }
 
-    Buffer* Device::CreateBuffer(const BufferCreateInfo& createInfo)
+    Buffer* Device::createBuffer(const BufferCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createBuffer((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyBuffer(Buffer* handle)
+    void Device::destroyBuffer(Buffer* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyBuffer((::Impl::IDevice*)this, handle);
     }
 
-    uint64_t Device::GetBufferDeviceAddress(Buffer* buffer)
+    uint64_t Device::getBufferDeviceAddress(Buffer* buffer)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::bufferGetDeviceAddress((::Impl::IDevice*)this, buffer);
     }
 
-    DeviceMemoryPtr Device::MapBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
+    DeviceMemoryPtr Device::mapBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::bufferMap((::Impl::IDevice*)this, buffer, offset, sizeBytes);
     }
 
-    void Device::UnmapBuffer(Buffer* buffer)
+    void Device::unmapBuffer(Buffer* buffer)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::bufferUnmap((::Impl::IDevice*)this, buffer);
     }
 
-    void Device::FlushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
+    void Device::flushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::bufferFlush((::Impl::IDevice*)this, buffer, offset, sizeBytes);
     }
 
-    void Device::WriteMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size)
+    void Device::writeMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::bufferWriteMapped((::Impl::IDevice*)this, buffer, offset, src, size);
     }
 
-    void Device::ReadMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size)
+    void Device::readMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::bufferReadMapped((::Impl::IDevice*)this, buffer, offset, dst, size);
     }
 
-    Image* Device::CreateImage(const ImageCreateInfo& createInfo)
+    Image* Device::createImage(const ImageCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createImage((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyImage(Image* handle)
+    void Device::destroyImage(Image* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyImage((::Impl::IDevice*)this, handle);
     }
 
-    ImageView* Device::CreateImageView(const ImageViewCreateInfo& createInfo)
+    ImageView* Device::createImageView(const ImageViewCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createImageView((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyImageView(ImageView* handle)
+    void Device::destroyImageView(ImageView* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyImageView((::Impl::IDevice*)this, handle);
     }
 
-    Sampler* Device::CreateSampler(const SamplerCreateInfo& createInfo)
+    Sampler* Device::createSampler(const SamplerCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createSampler((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroySampler(Sampler* handle)
+    void Device::destroySampler(Sampler* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroySampler((::Impl::IDevice*)this, handle);
     }
 
-    AccelerationStructure* Device::CreateAccelerationStructure(const AccelerationStructureCreateInfo& createInfo)
+    AccelerationStructure* Device::createAccelerationStructure(const AccelerationStructureCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createAccelerationStructure((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyAccelerationStructure(AccelerationStructure* handle)
+    void Device::destroyAccelerationStructure(AccelerationStructure* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyAccelerationStructure((::Impl::IDevice*)this, handle);
     }
 
-    uint64_t Device::GetAccelerationStructureDeviceAddress(AccelerationStructure* handle)
+    uint64_t Device::getAccelerationStructureDeviceAddress(AccelerationStructure* handle)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::accelerationStructureGetDeviceAddress((::Impl::IDevice*)this, handle);
     }
 
-    AccelerationStructureSizesInfo Device::GetAccelerationStructureSizesInfo(AccelerationStructure* as)
+    AccelerationStructureSizesInfo Device::getAccelerationStructureSizesInfo(AccelerationStructure* as)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::accelerationStructureGetSizesInfo((::Impl::IDevice*)this, as);
     }
 
-    Micromap* Device::CreateMicromap(const MicromapCreateInfo& createInfo)
+    Micromap* Device::createMicromap(const MicromapCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createMicromap((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyMicromap(Micromap* handle)
+    void Device::destroyMicromap(Micromap* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyMicromap((::Impl::IDevice*)this, handle);
     }
 
-    CommandPool* Device::CreateCommandPool(const CommandPoolCreateInfo& createInfo)
+    CommandPool* Device::createCommandPool(const CommandPoolCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createCommandPool((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyCommandPool(CommandPool* handle)
+    void Device::destroyCommandPool(CommandPool* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyCommandPool((::Impl::IDevice*)this, handle);
     }
 
-    Fence* Device::CreateFence(const FenceCreateInfo& createInfo)
+    Fence* Device::createFence(const FenceCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createFence((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyFence(Fence* handle)
+    void Device::destroyFence(Fence* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyFence((::Impl::IDevice*)this, handle);
     }
 
-    uint64_t Device::GetFenceValue(Fence* handle)
+    uint64_t Device::getFenceValue(Fence* handle)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::fenceGetValue((::Impl::IDevice*)this, handle);
     }
 
-    QueryPool* Device::CreateQueryPool(const QueryPoolCreateInfo& createInfo)
+    QueryPool* Device::createQueryPool(const QueryPoolCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createQueryPool((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroyQueryPool(QueryPool* handle)
+    void Device::destroyQueryPool(QueryPool* handle)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroyQueryPool((::Impl::IDevice*)this, handle);
     }
 
-    Swapchain* Device::CreateSwapchain(const SwapchainCreateInfo& createInfo)
+    Swapchain* Device::createSwapchain(const SwapchainCreateInfo& createInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::createSwapchain((::Impl::IDevice*)this, createInfo);
     }
 
-    void Device::DestroySwapchain(Swapchain* swapchain)
+    void Device::destroySwapchain(Swapchain* swapchain)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::destroySwapchain((::Impl::IDevice*)this, swapchain);
     }
 
-    uint32_t Device::GetSwapchainImagesCount(Swapchain* swapchain)
+    uint32_t Device::getSwapchainImagesCount(Swapchain* swapchain)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainGetImagesCount((::Impl::IDevice*)this, swapchain);
     }
 
-    SwapchainAcquireResult Device::AcquireSwapchainImage(Swapchain* swapchain)
+    SwapchainAcquireResult Device::acquireSwapchainImage(Swapchain* swapchain)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainAcquireImage((::Impl::IDevice*)this, swapchain);
     }
 
-    SurfaceCapabilities Device::GetSwapchainSurfaceCapabilities(Swapchain* swapchain)
+    SurfaceCapabilities Device::getSwapchainSurfaceCapabilities(Swapchain* swapchain)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainGetSurfaceCapabilities((::Impl::IDevice*)this, swapchain);
     }
 
-    SwapchainResult Device::ResizeSwapchain(Swapchain* swapchain, const Size2D& size)
+    SwapchainResult Device::resizeSwapchain(Swapchain* swapchain, const Size2D& size)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainResize((::Impl::IDevice*)this, swapchain, size);
     }
 
-    SwapchainResult Device::ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
+    SwapchainResult Device::configureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo)
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::swapchainConfigure((::Impl::IDevice*)this, swapchain, configInfo);
     }
 
-    void CommandPool::Reset()
+    void CommandPool::reset()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::commandPoolReset((::Impl::ICommandPool*)this);
     }
 
-    CommandList* CommandPool::Allocate()
+    CommandList* CommandPool::allocate()
     {
         ZoneScopedC(TracyZoneColor);
         return ::Impl::commandPoolAllocate((::Impl::ICommandPool*)this);
     }
 
-    void CommandList::Begin()
+    void CommandList::begin()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBegin((::Impl::ICommandList*)this);
     }
 
-    void CommandList::End()
+    void CommandList::end()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdEnd((::Impl::ICommandList*)this);
     }
 
-    void CommandList::PushDebugMarker(const char* name, uint32_t bgra)
+    void CommandList::pushDebugMarker(const char* name, uint32_t bgra)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdPushDebugMarker((::Impl::ICommandList*)this, name, bgra);
     }
 
-    void CommandList::PopDebugMarker()
+    void CommandList::popDebugMarker()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdPopDebugMarker((::Impl::ICommandList*)this);
     }
 
-    void CommandList::InsertDebugMarker(const char* name, uint32_t bgra)
+    void CommandList::insertDebugMarker(const char* name, uint32_t bgra)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdInsertDebugMarker((::Impl::ICommandList*)this, name, bgra);
     }
 
-    void CommandList::AddPipelineBarrier(TL::Span<const BarrierInfo> barriers, TL::Span<const ImageBarrierInfo> imageBarriers, TL::Span<const BufferBarrierInfo> bufferBarriers)
+    void CommandList::addPipelineBarrier(TL::Span<const BarrierInfo> barriers, TL::Span<const ImageBarrierInfo> imageBarriers, TL::Span<const BufferBarrierInfo> bufferBarriers)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdAddPipelineBarrier((::Impl::ICommandList*)this, barriers, imageBarriers, bufferBarriers);
     }
 
-    void CommandList::BeginRenderPass(const RenderPassBeginInfo& beginInfo)
+    void CommandList::beginRenderPass(const RenderPassBeginInfo& beginInfo)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBeginRenderPass((::Impl::ICommandList*)this, beginInfo);
     }
 
-    void CommandList::EndRenderPass()
+    void CommandList::endRenderPass()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdEndRenderPass((::Impl::ICommandList*)this);
     }
 
-    void CommandList::BeginComputePass(const ComputePassBeginInfo& beginInfo)
+    void CommandList::beginComputePass(const ComputePassBeginInfo& beginInfo)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBeginComputePass((::Impl::ICommandList*)this, beginInfo);
     }
 
-    void CommandList::EndComputePass()
+    void CommandList::endComputePass()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdEndComputePass((::Impl::ICommandList*)this);
     }
 
-    void CommandList::BeginConditionalCommands(const BufferBindingInfo& conditionBuffer, bool inverted)
+    void CommandList::beginConditionalCommands(const BufferBindingInfo& conditionBuffer, bool inverted)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBeginConditionalCommands((::Impl::ICommandList*)this, conditionBuffer, inverted);
     }
 
-    void CommandList::EndConditionalCommands()
+    void CommandList::endConditionalCommands()
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdEndConditionalCommands((::Impl::ICommandList*)this);
     }
 
-    void CommandList::Execute(TL::Span<const CommandList*> commandLists)
+    void CommandList::execute(TL::Span<const CommandList*> commandLists)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdExecute((::Impl::ICommandList*)this, commandLists);
     }
 
-    void CommandList::BindPipelineLayout(BindPoint bindPoint, const PipelineLayout* pipelineLayout)
+    void CommandList::bindPipelineLayout(BindPoint bindPoint, const PipelineLayout* pipelineLayout)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindPipelineLayout((::Impl::ICommandList*)this, bindPoint, pipelineLayout);
     }
 
-    void CommandList::SetPushConstants(BindPoint bindPoint, uint32_t offset, TL::Block content)
+    void CommandList::setPushConstants(BindPoint bindPoint, uint32_t offset, TL::Block content)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdSetPushConstants((::Impl::ICommandList*)this, bindPoint, offset, content);
     }
 
-    void CommandList::PushBindGroup(BindPoint bindPoint, uint32_t firstGroup, TL::Span<const BindGroupUpdateInfo> updateInfos)
+    void CommandList::pushBindGroup(BindPoint bindPoint, uint32_t firstGroup, TL::Span<const BindGroupUpdateInfo> updateInfos)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdPushBindGroup((::Impl::ICommandList*)this, bindPoint, firstGroup, updateInfos);
     }
 
-    void CommandList::SetBindGroups(BindPoint bindPoint, TL::Span<const BindGroupBindingInfo> bindGroups)
+    void CommandList::setBindGroups(BindPoint bindPoint, TL::Span<const BindGroupBindingInfo> bindGroups)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdSetBindGroups((::Impl::ICommandList*)this, bindPoint, bindGroups);
     }
 
-    void CommandList::BindGraphicsPipeline(const GraphicsPipeline* pipelineState)
+    void CommandList::bindGraphicsPipeline(const GraphicsPipeline* pipelineState)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindGraphicsPipeline((::Impl::ICommandList*)this, pipelineState);
     }
 
-    void CommandList::BindComputePipeline(const ComputePipeline* pipelineState)
+    void CommandList::bindComputePipeline(const ComputePipeline* pipelineState)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindComputePipeline((::Impl::ICommandList*)this, pipelineState);
     }
 
-    void CommandList::BindRayTracingPipeline(const RayTracingPipeline* pipelineState)
+    void CommandList::bindRayTracingPipeline(const RayTracingPipeline* pipelineState)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindRayTracingPipeline((::Impl::ICommandList*)this, pipelineState);
     }
 
-    void CommandList::SetViewport(float offsetX, float offsetY, float width, float height, float minDepth, float maxDepth)
+    void CommandList::setViewport(float offsetX, float offsetY, float width, float height, float minDepth, float maxDepth)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdSetViewport((::Impl::ICommandList*)this, offsetX, offsetY, width, height, minDepth, maxDepth);
     }
 
-    void CommandList::SetScissor(int32_t offsetX, int32_t offsetY, uint32_t width, uint32_t height)
+    void CommandList::setScissor(int32_t offsetX, int32_t offsetY, uint32_t width, uint32_t height)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdSetScissor((::Impl::ICommandList*)this, offsetX, offsetY, width, height);
     }
 
-    void CommandList::BindVertexBuffers(uint32_t firstBinding, TL::Span<const BufferBindingInfo> vertexBuffers)
+    void CommandList::bindVertexBuffers(uint32_t firstBinding, TL::Span<const BufferBindingInfo> vertexBuffers)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindVertexBuffers((::Impl::ICommandList*)this, firstBinding, vertexBuffers);
     }
 
-    void CommandList::BindIndexBuffer(const BufferBindingInfo& indexBuffer, IndexType indexType)
+    void CommandList::bindIndexBuffer(const BufferBindingInfo& indexBuffer, IndexType indexType)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBindIndexBuffer((::Impl::ICommandList*)this, indexBuffer, indexType);
     }
 
-    void CommandList::Draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
+    void CommandList::draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDraw((::Impl::ICommandList*)this, vertexCount, instanceCount, firstVertex, firstInstance);
     }
 
-    void CommandList::DrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance)
+    void CommandList::drawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDrawIndexed((::Impl::ICommandList*)this, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
     }
 
-    void CommandList::DrawMeshTasks(uint32_t x, uint32_t y, uint32_t z)
+    void CommandList::drawMeshTasks(uint32_t x, uint32_t y, uint32_t z)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDrawMeshTasks((::Impl::ICommandList*)this, x, y, z);
     }
 
-    void CommandList::DrawIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
+    void CommandList::drawIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDrawIndirect((::Impl::ICommandList*)this, argumentBuffer, countBuffer, maxDrawCount, stride);
     }
 
-    void CommandList::DrawIndexedIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
+    void CommandList::drawIndexedIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDrawIndexedIndirect((::Impl::ICommandList*)this, argumentBuffer, countBuffer, maxDrawCount, stride);
     }
 
-    void CommandList::DrawMeshTasksIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t drawNum, uint32_t stride)
+    void CommandList::drawMeshTasksIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t drawNum, uint32_t stride)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDrawMeshTasksIndirect((::Impl::ICommandList*)this, argumentBuffer, countBuffer, drawNum, stride);
     }
 
-    void CommandList::Dispatch(uint32_t x, uint32_t y, uint32_t z)
+    void CommandList::dispatch(uint32_t x, uint32_t y, uint32_t z)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDispatch((::Impl::ICommandList*)this, x, y, z);
     }
 
-    void CommandList::DispatchIndirect(const BufferBindingInfo& argumentBuffer)
+    void CommandList::dispatchIndirect(const BufferBindingInfo& argumentBuffer)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDispatchIndirect((::Impl::ICommandList*)this, argumentBuffer);
     }
 
-    void CommandList::DispatchRays(const DispatchRaysInfo& dispatchRaysDesc)
+    void CommandList::dispatchRays(const DispatchRaysInfo& dispatchRaysDesc)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDispatchRays((::Impl::ICommandList*)this, dispatchRaysDesc);
     }
 
-    void CommandList::DispatchRaysIndirect(const BufferBindingInfo& argumentBuffer)
+    void CommandList::dispatchRaysIndirect(const BufferBindingInfo& argumentBuffer)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdDispatchRaysIndirect((::Impl::ICommandList*)this, argumentBuffer);
     }
 
-    void CommandList::CopyBuffer(const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size)
+    void CommandList::copyBuffer(const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyBuffer((::Impl::ICommandList*)this, srcBuffer, srcOffset, dstBuffer, dstOffset, size);
     }
 
-    void CommandList::CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
+    void CommandList::copyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyImage((::Impl::ICommandList*)this, srcImage, dstImage, size);
     }
 
-    void CommandList::CopyImageToBuffer(const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer)
+    void CommandList::copyImageToBuffer(const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyImageToBuffer((::Impl::ICommandList*)this, srcImage, layout, dstBuffer);
     }
 
-    void CommandList::CopyBufferToImage(const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout)
+    void CommandList::copyBufferToImage(const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyBufferToImage((::Impl::ICommandList*)this, srcBuffer, dstImage, layout);
     }
 
-    void CommandList::CopyAccelerationStructure(AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode)
+    void CommandList::copyAccelerationStructure(AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyAccelerationStructure((::Impl::ICommandList*)this, dst, src, copyMode);
     }
 
-    void CommandList::CopyMicromap(Micromap* dst, const Micromap* src, CopyMode copyMode)
+    void CommandList::copyMicromap(Micromap* dst, const Micromap* src, CopyMode copyMode)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdCopyMicromap((::Impl::ICommandList*)this, dst, src, copyMode);
     }
 
-    void CommandList::ClearBuffer(const BufferBindingInfo& buffer)
+    void CommandList::clearBuffer(const BufferBindingInfo& buffer)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdClearBuffer((::Impl::ICommandList*)this, buffer);
     }
 
-    void CommandList::BuildTlas(TL::Span<const TlasBuildInfo> buildInfos)
+    void CommandList::buildTlas(TL::Span<const TlasBuildInfo> buildInfos)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBuildTlas((::Impl::ICommandList*)this, buildInfos);
     }
 
-    void CommandList::BuildBlas(TL::Span<const BlasBuildInfo> buildInfos)
+    void CommandList::buildBlas(TL::Span<const BlasBuildInfo> buildInfos)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBuildBlas((::Impl::ICommandList*)this, buildInfos);
     }
 
-    void CommandList::BuildMicromaps(TL::Span<const MicromapBuildInfo> buildInfos)
+    void CommandList::buildMicromaps(TL::Span<const MicromapBuildInfo> buildInfos)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBuildMicromaps((::Impl::ICommandList*)this, buildInfos);
     }
 
-    void CommandList::WriteAccelerationStructuresSizes(TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset)
+    void CommandList::writeAccelerationStructuresSizes(TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdWriteAccelerationStructuresSizes((::Impl::ICommandList*)this, accelerationStructures, queryPool, queryPoolOffset);
     }
 
-    void CommandList::WriteMicromapsSizes(TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset)
+    void CommandList::writeMicromapsSizes(TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdWriteMicromapsSizes((::Impl::ICommandList*)this, micromaps, queryPool, queryPoolOffset);
     }
 
-    void CommandList::ResetQueries(QueryPool* queryPool, uint32_t first, uint32_t count)
+    void CommandList::resetQueries(QueryPool* queryPool, uint32_t first, uint32_t count)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdResetQueries((::Impl::ICommandList*)this, queryPool, first, count);
     }
 
-    void CommandList::WriteTimestamp(QueryPool* queryPool, uint32_t index)
+    void CommandList::writeTimestamp(QueryPool* queryPool, uint32_t index)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdWriteTimestamp((::Impl::ICommandList*)this, queryPool, index);
     }
 
-    void CommandList::BeginQuery(QueryPool* queryPool, uint32_t index)
+    void CommandList::beginQuery(QueryPool* queryPool, uint32_t index)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdBeginQuery((::Impl::ICommandList*)this, queryPool, index);
     }
 
-    void CommandList::EndQuery(QueryPool* queryPool, uint32_t index)
+    void CommandList::endQuery(QueryPool* queryPool, uint32_t index)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdEndQuery((::Impl::ICommandList*)this, queryPool, index);
     }
 
-    void CommandList::ResolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    void CommandList::resolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
     {
         ZoneScopedC(TracyZoneColor);
         ::Impl::cmdResolveQueries((::Impl::ICommandList*)this, queryPool, first, count, dst, dstOffset);
     }
 
-} // namespace RHI
+} // namespace neon::gpu

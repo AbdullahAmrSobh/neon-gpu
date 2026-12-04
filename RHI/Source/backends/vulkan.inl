@@ -13,7 +13,7 @@
     #error "Current platfrom is not supported yet"
 #endif
 
-#include <RHI/RHI.h>
+#include <neon-gpu/neon-gpu.h>
 
 #include <TL/Allocator/Allocator.hpp>
 #include <TL/Allocator/Arena.hpp>
@@ -37,7 +37,7 @@
 #include <mutex>
 #include <optional>
 
-namespace RHI::Vulkan
+namespace neon::gpu::vulkan
 {
     namespace Limits
     {
@@ -126,7 +126,7 @@ namespace RHI::Vulkan
     {                                                                                            \
         VkResult vkCheckResult_ = (expr);                                                        \
         if (vkCheckResult_ != VK_SUCCESS)                                                        \
-            ::TL::LogError(#expr " failed: {}", ::RHI::Vulkan::_resultToString(vkCheckResult_)); \
+            ::TL::LogError(#expr " failed: {}", ::neon::gpu::vulkan::_resultToString(vkCheckResult_)); \
         TL_ASSERT(vkCheckResult_ == VK_SUCCESS);                                                 \
     } while (0)
 
@@ -581,7 +581,7 @@ namespace RHI::Vulkan
         return out.count != 0;
     }
 
-    struct ICommandPool : RHI::CommandPool
+    struct ICommandPool : gpu::CommandPool
     {
         TL::Arena arena;
         IDevice* device;
@@ -590,7 +590,7 @@ namespace RHI::Vulkan
         TL::InlineVector<ICommandList*, 64> commandList;
     };
 
-    struct ICommandList : RHI::CommandList
+    struct ICommandList : gpu::CommandList
     {
         IDevice* device = nullptr;
         ICommandPool* commandPool = nullptr;
@@ -679,7 +679,7 @@ namespace RHI::Vulkan
         void _flush(IDevice* device, uint64_t timeline);
     };
 
-    struct IQueue : RHI::Queue
+    struct IQueue : gpu::Queue
     {
         IDevice* m_device;
         VkQueue m_queue;
@@ -690,7 +690,7 @@ namespace RHI::Vulkan
         std::atomic_uint64_t m_lastSubmitValue{0};
     };
 
-    struct IDevice : RHI::Device
+    struct IDevice : gpu::Device
     {
         BackendType m_backend;
         DeviceLimits m_limits;
@@ -1988,7 +1988,7 @@ namespace RHI::Vulkan
 
     inline static VkImageAspectFlags _convertImageAspect(TL::Flags<ImageAspect> imageAspect, Format format)
     {
-        FormatInfo formatInfo = GetFormatInfo(format);
+        FormatInfo formatInfo = getFormatInfo(format);
         VkImageAspectFlags outFlags = 0;
         if (formatInfo.hasDepth || formatInfo.hasStencil)
         {
@@ -3114,7 +3114,7 @@ namespace RHI::Vulkan
             vmaSetAllocationName(self->m_deviceAllocator, image->allocation, createInfo.name);
         }
 
-        auto formatInfo = GetFormatInfo(image->format);
+        auto formatInfo = getFormatInfo(image->format);
         TL::Flags<ImageAspect> aspects = ImageAspect::None;
         if (formatInfo.hasDepth) aspects |= ImageAspect::Depth;
         if (formatInfo.hasStencil) aspects |= ImageAspect::Stencil;
@@ -5062,4 +5062,4 @@ namespace RHI::Vulkan
         VK_CHECK(vkGetPhysicalDeviceSurfaceSupportKHR(device.m_physicalDevice, queue->m_familyIndex, outSurface, &surfaceSupportPresent));
         TL_ASSERT(surfaceSupportPresent == VK_TRUE, "Graphics queue family can't present to this surface");
     }
-} // namespace RHI::Vulkan
+} // namespace neon::gpu::vulkan

@@ -9,7 +9,7 @@ project(
     RHI
     VERSION 0.1.0
     DESCRIPTION "Renderer Hardware Interface"
-    HOMEPAGE_URL "https://github.com/AbdullahAmrSobh/RHI"
+    HOMEPAGE_URL "https://github.com/AbdullahAmrSobh/neon-gpu"
     LANGUAGES CXX
 )
 

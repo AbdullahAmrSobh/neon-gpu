@@ -1,12 +1,12 @@
 #pragma once
 
-#include "RHI/Export.hpp"
+#include "neon-gpu/export.h"
 
 #include <TL/Block.hpp>
 #include <TL/Flags.hpp>
 #include <TL/Containers/InlineVector.hpp>
 
-namespace RHI
+namespace neon::gpu
 {
     class Queue;
     class Device;
@@ -746,9 +746,9 @@ namespace RHI
 
     struct PushConstantRange
     {
-        TL::Flags<RHI::ShaderStage> stages = RHI::ShaderStage::None;
-        uint32_t                    offset = 0;
-        uint32_t                    size   = 0;
+        TL::Flags<ShaderStage> stages = ShaderStage::None;
+        uint32_t               offset = 0;
+        uint32_t               size   = 0;
     };
 
     struct PipelineLayoutCreateInfo
@@ -1312,210 +1312,210 @@ namespace RHI
     class RHI_EXPORT Queue
     {
     public:
-        void BeginAnnotation(const char* name, uint32_t bgra);
-        void EndAnnotation();
-        void InsertAnnotation(const char* name, uint32_t bgra);
+        void beginAnnotation(const char* name, uint32_t bgra);
+        void endAnnotation();
+        void insertAnnotation(const char* name, uint32_t bgra);
 
-        void Submit(const QueueSubmitInfo& submitInfo);
+        void submit(const QueueSubmitInfo& submitInfo);
 
-        void WaitIdle();
-        void WaitFence(Fence* fence, uint64_t value);
+        void waitIdle();
+        void waitFence(Fence* fence, uint64_t value);
     };
 
     class RHI_EXPORT Device
     {
     public:
-        BackendType                    GetBackend() const;
+        BackendType                    getBackend() const;
 
-        DeviceFeatures                 GetFeatures() const;
+        DeviceFeatures                 getFeatures() const;
 
-        DeviceLimits                   GetLimits() const;
+        DeviceLimits                   getLimits() const;
 
-        uint64_t                       GarbageCollect();
-        uint64_t                       GetNativeHandle(NativeHandleType type, uint64_t handle);
+        uint64_t                       garbageCollect();
+        uint64_t                       getNativeHandle(NativeHandleType type, uint64_t handle);
 
-        void                           WaitIdle();
+        void                           waitIdle();
 
-        Queue*                         GetQueue(QueueType queueType);
+        Queue*                         getQueue(QueueType queueType);
 
         // ShaderModule
-        ShaderModule*                  CreateShaderModule(const ShaderModuleCreateInfo& createInfo);
-        void                           DestroyShaderModule(ShaderModule* shaderModule);
+        ShaderModule*                  createShaderModule(const ShaderModuleCreateInfo& createInfo);
+        void                           destroyShaderModule(ShaderModule* shaderModule);
 
         // BindGroupLayout
-        BindGroupLayout*               CreateBindGroupLayout(const BindGroupLayoutCreateInfo& createInfo);
-        void                           DestroyBindGroupLayout(BindGroupLayout* handle);
+        BindGroupLayout*               createBindGroupLayout(const BindGroupLayoutCreateInfo& createInfo);
+        void                           destroyBindGroupLayout(BindGroupLayout* handle);
 
         // BindGroup
-        BindGroup*                     CreateBindGroup(const BindGroupCreateInfo& createInfo);
-        void                           DestroyBindGroup(BindGroup* handle);
-        void                           UpdateBindGroup(BindGroup* handle, const BindGroupUpdateInfo& updateInfo);
+        BindGroup*                     createBindGroup(const BindGroupCreateInfo& createInfo);
+        void                           destroyBindGroup(BindGroup* handle);
+        void                           updateBindGroup(BindGroup* handle, const BindGroupUpdateInfo& updateInfo);
 
         // PipelineLayout
-        PipelineLayout*                CreatePipelineLayout(const PipelineLayoutCreateInfo& createInfo);
-        void                           DestroyPipelineLayout(PipelineLayout* handle);
+        PipelineLayout*                createPipelineLayout(const PipelineLayoutCreateInfo& createInfo);
+        void                           destroyPipelineLayout(PipelineLayout* handle);
 
         // Pipelines
-        GraphicsPipeline*              CreateGraphicsPipeline(const GraphicsPipelineCreateInfo& createInfo);
-        void                           DestroyGraphicsPipeline(GraphicsPipeline* handle);
-        ComputePipeline*               CreateComputePipeline(const ComputePipelineCreateInfo& createInfo);
-        void                           DestroyComputePipeline(ComputePipeline* handle);
-        RayTracingPipeline*            CreateRayTracingPipeline(const RayTracingPipelineCreateInfo& createInfo);
-        void                           DestroyRayTracingPipeline(RayTracingPipeline* handle);
-        void                           GetShaderBindingTableEntry(RayTracingPipeline* handle, uint32_t group, size_t size, void* dstHandle);
+        GraphicsPipeline*              createGraphicsPipeline(const GraphicsPipelineCreateInfo& createInfo);
+        void                           destroyGraphicsPipeline(GraphicsPipeline* handle);
+        ComputePipeline*               createComputePipeline(const ComputePipelineCreateInfo& createInfo);
+        void                           destroyComputePipeline(ComputePipeline* handle);
+        RayTracingPipeline*            createRayTracingPipeline(const RayTracingPipelineCreateInfo& createInfo);
+        void                           destroyRayTracingPipeline(RayTracingPipeline* handle);
+        void                           getShaderBindingTableEntry(RayTracingPipeline* handle, uint32_t group, size_t size, void* dstHandle);
 
         // Buffer
-        Buffer*                        CreateBuffer(const BufferCreateInfo& createInfo);
-        void                           DestroyBuffer(Buffer* handle);
-        uint64_t                       GetBufferDeviceAddress(Buffer* buffer);
-        DeviceMemoryPtr                MapBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
-        void                           UnmapBuffer(Buffer* buffer);
+        Buffer*                        createBuffer(const BufferCreateInfo& createInfo);
+        void                           destroyBuffer(Buffer* handle);
+        uint64_t                       getBufferDeviceAddress(Buffer* buffer);
+        DeviceMemoryPtr                mapBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
+        void                           unmapBuffer(Buffer* buffer);
 
-        void                           FlushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
+        void                           flushMappedBuffer(Buffer* buffer, uint64_t offset, uint64_t sizeBytes);
 
-        // Copy into/out of a range of `buffer` mapped by MapBuffer; `offset` is from the buffer start. Prefer these over
+        // Copy into/out of a range of `buffer` mapped by mapBuffer; `offset` is from the buffer start. Prefer these over
         // writing through the mapped pointer: WebGPU copies straight into the mapping instead of a CPU-side copy.
-        void                           WriteMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size);
-        void                           ReadMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size);
+        void                           writeMappedBuffer(Buffer* buffer, uint64_t offset, const void* src, size_t size);
+        void                           readMappedBuffer(Buffer* buffer, uint64_t offset, void* dst, size_t size);
 
         // Image
-        Image*                         CreateImage(const ImageCreateInfo& createInfo);
-        void                           DestroyImage(Image* handle); // All views of the image must be destroyed first.
+        Image*                         createImage(const ImageCreateInfo& createInfo);
+        void                           destroyImage(Image* handle); // All views of the image must be destroyed first.
 
         // ImageView
-        ImageView*                     CreateImageView(const ImageViewCreateInfo& createInfo);
-        void                           DestroyImageView(ImageView* handle);
+        ImageView*                     createImageView(const ImageViewCreateInfo& createInfo);
+        void                           destroyImageView(ImageView* handle);
 
         // Sampler
-        Sampler*                       CreateSampler(const SamplerCreateInfo& createInfo);
-        void                           DestroySampler(Sampler* handle);
+        Sampler*                       createSampler(const SamplerCreateInfo& createInfo);
+        void                           destroySampler(Sampler* handle);
 
         // Acceleration structures
-        AccelerationStructure*         CreateAccelerationStructure(const AccelerationStructureCreateInfo& createInfo);
-        void                           DestroyAccelerationStructure(AccelerationStructure* handle);
-        uint64_t                       GetAccelerationStructureDeviceAddress(AccelerationStructure* handle);
-        AccelerationStructureSizesInfo GetAccelerationStructureSizesInfo(AccelerationStructure* as);
-        Micromap*                      CreateMicromap(const MicromapCreateInfo& createInfo);
-        void                           DestroyMicromap(Micromap* handle);
+        AccelerationStructure*         createAccelerationStructure(const AccelerationStructureCreateInfo& createInfo);
+        void                           destroyAccelerationStructure(AccelerationStructure* handle);
+        uint64_t                       getAccelerationStructureDeviceAddress(AccelerationStructure* handle);
+        AccelerationStructureSizesInfo getAccelerationStructureSizesInfo(AccelerationStructure* as);
+        Micromap*                      createMicromap(const MicromapCreateInfo& createInfo);
+        void                           destroyMicromap(Micromap* handle);
 
         // CommandPool
-        CommandPool*                   CreateCommandPool(const CommandPoolCreateInfo& createInfo);
-        void                           DestroyCommandPool(CommandPool* handle);
+        CommandPool*                   createCommandPool(const CommandPoolCreateInfo& createInfo);
+        void                           destroyCommandPool(CommandPool* handle);
 
         // Fence
-        Fence*                         CreateFence(const FenceCreateInfo& createInfo);
-        void                           DestroyFence(Fence* handle);
-        uint64_t                       GetFenceValue(Fence* handle);
+        Fence*                         createFence(const FenceCreateInfo& createInfo);
+        void                           destroyFence(Fence* handle);
+        uint64_t                       getFenceValue(Fence* handle);
 
         // QueryPool
-        QueryPool*                     CreateQueryPool(const QueryPoolCreateInfo& createInfo);
-        void                           DestroyQueryPool(QueryPool* handle);
+        QueryPool*                     createQueryPool(const QueryPoolCreateInfo& createInfo);
+        void                           destroyQueryPool(QueryPool* handle);
 
         // Swapchain
-        Swapchain*                     CreateSwapchain(const SwapchainCreateInfo& createInfo);
-        void                           DestroySwapchain(Swapchain* swapchain);
-        uint32_t                       GetSwapchainImagesCount(Swapchain* swapchain);
-        SwapchainAcquireResult         AcquireSwapchainImage(Swapchain* swapchain);
-        SurfaceCapabilities            GetSwapchainSurfaceCapabilities(Swapchain* swapchain);
-        SwapchainResult                ResizeSwapchain(Swapchain* swapchain, const Size2D& size);
-        SwapchainResult                ConfigureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo);
+        Swapchain*                     createSwapchain(const SwapchainCreateInfo& createInfo);
+        void                           destroySwapchain(Swapchain* swapchain);
+        uint32_t                       getSwapchainImagesCount(Swapchain* swapchain);
+        SwapchainAcquireResult         acquireSwapchainImage(Swapchain* swapchain);
+        SurfaceCapabilities            getSwapchainSurfaceCapabilities(Swapchain* swapchain);
+        SwapchainResult                resizeSwapchain(Swapchain* swapchain, const Size2D& size);
+        SwapchainResult                configureSwapchain(Swapchain* swapchain, const SwapchainConfigureInfo& configInfo);
     };
 
     class RHI_EXPORT CommandPool
     {
     public:
-        void         Reset();
-        CommandList* Allocate();
+        void         reset();
+        CommandList* allocate();
     };
 
     class RHI_EXPORT CommandList
     {
     public:
         // state
-        void Begin();
-        void End();
+        void begin();
+        void end();
 
         // Debug markers
-        void PushDebugMarker(const char* name, uint32_t bgra);
-        void PopDebugMarker();
-        void InsertDebugMarker(const char* name, uint32_t bgra);
+        void pushDebugMarker(const char* name, uint32_t bgra);
+        void popDebugMarker();
+        void insertDebugMarker(const char* name, uint32_t bgra);
 
         // Synchronization
-        void AddPipelineBarrier(TL::Span<const BarrierInfo> barriers, TL::Span<const ImageBarrierInfo> imageBarriers, TL::Span<const BufferBarrierInfo> bufferBarriers);
+        void addPipelineBarrier(TL::Span<const BarrierInfo> barriers, TL::Span<const ImageBarrierInfo> imageBarriers, TL::Span<const BufferBarrierInfo> bufferBarriers);
 
         // Pass setup
-        void BeginRenderPass(const RenderPassBeginInfo& beginInfo);
-        void EndRenderPass();
-        void BeginComputePass(const ComputePassBeginInfo& beginInfo);
-        void EndComputePass();
+        void beginRenderPass(const RenderPassBeginInfo& beginInfo);
+        void endRenderPass();
+        void beginComputePass(const ComputePassBeginInfo& beginInfo);
+        void endComputePass();
 
         // Conditional & device generated commands
-        void BeginConditionalCommands(const BufferBindingInfo& conditionBuffer, bool inverted);
-        void EndConditionalCommands();
-        void Execute(TL::Span<const CommandList*> commandLists);
+        void beginConditionalCommands(const BufferBindingInfo& conditionBuffer, bool inverted);
+        void endConditionalCommands();
+        void execute(TL::Span<const CommandList*> commandLists);
 
         // Pipeline state binding
-        void BindPipelineLayout(BindPoint bindPoint, const PipelineLayout* pipelineLayout);
-        void SetPushConstants(BindPoint bindPoint, uint32_t offset, TL::Block content);
-        void PushBindGroup(BindPoint bindPoint, uint32_t firstGroup, TL::Span<const BindGroupUpdateInfo> updateInfos);
-        void SetBindGroups(BindPoint bindPoint, TL::Span<const BindGroupBindingInfo> bindGroups);
-        void BindGraphicsPipeline(const GraphicsPipeline* pipelineState);
-        void BindComputePipeline(const ComputePipeline* pipelineState);
-        void BindRayTracingPipeline(const RayTracingPipeline* pipelineState);
+        void bindPipelineLayout(BindPoint bindPoint, const PipelineLayout* pipelineLayout);
+        void setPushConstants(BindPoint bindPoint, uint32_t offset, TL::Block content);
+        void pushBindGroup(BindPoint bindPoint, uint32_t firstGroup, TL::Span<const BindGroupUpdateInfo> updateInfos);
+        void setBindGroups(BindPoint bindPoint, TL::Span<const BindGroupBindingInfo> bindGroups);
+        void bindGraphicsPipeline(const GraphicsPipeline* pipelineState);
+        void bindComputePipeline(const ComputePipeline* pipelineState);
+        void bindRayTracingPipeline(const RayTracingPipeline* pipelineState);
 
         // Dynamic state
-        void SetViewport(float offsetX, float offsetY, float width, float height, float minDepth, float maxDepth);
-        void SetScissor(int32_t offsetX, int32_t offsetY, uint32_t width, uint32_t height);
+        void setViewport(float offsetX, float offsetY, float width, float height, float minDepth, float maxDepth);
+        void setScissor(int32_t offsetX, int32_t offsetY, uint32_t width, uint32_t height);
 
         // Vertex input
-        void BindVertexBuffers(uint32_t firstBinding, TL::Span<const BufferBindingInfo> vertexBuffers);
-        void BindIndexBuffer(const BufferBindingInfo& indexBuffer, IndexType indexType);
+        void bindVertexBuffers(uint32_t firstBinding, TL::Span<const BufferBindingInfo> vertexBuffers);
+        void bindIndexBuffer(const BufferBindingInfo& indexBuffer, IndexType indexType);
 
-        // Draw
-        void Draw(uint32_t vertexCount, uint32_t instanceCount = 1, uint32_t firstVertex = 0, uint32_t firstInstance = 0);
-        void DrawIndexed(uint32_t indexCount, uint32_t instanceCount = 1, uint32_t firstIndex = 0, int32_t vertexOffset = 0, uint32_t firstInstance = 0);
-        void DrawMeshTasks(uint32_t x = 1, uint32_t y = 1, uint32_t z = 1);
+        // draw
+        void draw(uint32_t vertexCount, uint32_t instanceCount = 1, uint32_t firstVertex = 0, uint32_t firstInstance = 0);
+        void drawIndexed(uint32_t indexCount, uint32_t instanceCount = 1, uint32_t firstIndex = 0, int32_t vertexOffset = 0, uint32_t firstInstance = 0);
+        void drawMeshTasks(uint32_t x = 1, uint32_t y = 1, uint32_t z = 1);
 
-        // Draw Indirect
-        void DrawIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride);
-        void DrawIndexedIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride);
-        void DrawMeshTasksIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t drawNum, uint32_t stride);
+        // draw Indirect
+        void drawIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride);
+        void drawIndexedIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t maxDrawCount, uint32_t stride);
+        void drawMeshTasksIndirect(const BufferBindingInfo& argumentBuffer, const BufferBindingInfo& countBuffer, uint32_t drawNum, uint32_t stride);
 
-        // Dispatch
-        void Dispatch(uint32_t x = 1, uint32_t y = 1, uint32_t z = 1);
-        void DispatchIndirect(const BufferBindingInfo& argumentBuffer);
+        // dispatch
+        void dispatch(uint32_t x = 1, uint32_t y = 1, uint32_t z = 1);
+        void dispatchIndirect(const BufferBindingInfo& argumentBuffer);
 
-        // Ray Tracing Dispatch
-        void DispatchRays(const DispatchRaysInfo& dispatchRaysDesc);
-        void DispatchRaysIndirect(const BufferBindingInfo& argumentBuffer);
+        // Ray Tracing dispatch
+        void dispatchRays(const DispatchRaysInfo& dispatchRaysDesc);
+        void dispatchRaysIndirect(const BufferBindingInfo& argumentBuffer);
 
         // Copy
-        void CopyBuffer(const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size);
-        void CopyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size);
-        void CopyImageToBuffer(const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer);
-        void CopyBufferToImage(const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout);
-        void CopyAccelerationStructure(AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode);
-        void CopyMicromap(Micromap* dst, const Micromap* src, CopyMode copyMode);
+        void copyBuffer(const Buffer* srcBuffer, uint64_t srcOffset, const Buffer* dstBuffer, uint64_t dstOffset, uint64_t size);
+        void copyImage(const ImageCopyInfo& srcImage, const ImageCopyInfo& dstImage, const Size3D& size);
+        void copyImageToBuffer(const ImageCopyInfo& srcImage, const ImageMemoryLayout& layout, const Buffer* dstBuffer);
+        void copyBufferToImage(const Buffer* srcBuffer, const ImageCopyInfo& dstImage, const ImageMemoryLayout& layout);
+        void copyAccelerationStructure(AccelerationStructure* dst, const AccelerationStructure* src, CopyMode copyMode);
+        void copyMicromap(Micromap* dst, const Micromap* src, CopyMode copyMode);
 
         // Misc
-        void ClearBuffer(const BufferBindingInfo& buffer);
+        void clearBuffer(const BufferBindingInfo& buffer);
 
         // Acceleration structure & micromap builds
-        void BuildTlas(TL::Span<const TlasBuildInfo> buildInfos);
-        void BuildBlas(TL::Span<const BlasBuildInfo> buildInfos);
-        void BuildMicromaps(TL::Span<const MicromapBuildInfo> buildInfos);
-        void WriteAccelerationStructuresSizes(TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset);
-        void WriteMicromapsSizes(TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset);
+        void buildTlas(TL::Span<const TlasBuildInfo> buildInfos);
+        void buildBlas(TL::Span<const BlasBuildInfo> buildInfos);
+        void buildMicromaps(TL::Span<const MicromapBuildInfo> buildInfos);
+        void writeAccelerationStructuresSizes(TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset);
+        void writeMicromapsSizes(TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset);
 
         // Query and timestamps
-        void ResetQueries(QueryPool* queryPool, uint32_t first, uint32_t count);
-        void WriteTimestamp(QueryPool* queryPool, uint32_t index);
-        void BeginQuery(QueryPool* queryPool, uint32_t index);
-        void EndQuery(QueryPool* queryPool, uint32_t index);
-        void ResolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset);
+        void resetQueries(QueryPool* queryPool, uint32_t first, uint32_t count);
+        void writeTimestamp(QueryPool* queryPool, uint32_t index);
+        void beginQuery(QueryPool* queryPool, uint32_t index);
+        void endQuery(QueryPool* queryPool, uint32_t index);
+        void resolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset);
     };
 
-    RHI_EXPORT const FormatInfo& GetFormatInfo(Format format);
+    RHI_EXPORT const FormatInfo& getFormatInfo(Format format);
 
     struct Version
     {
@@ -1533,6 +1533,6 @@ namespace RHI
         bool        enableVulkanRobustness = false;
     };
 
-    RHI_EXPORT Device* CreateDevice(BackendType backend, const ApplicationInfo& appInfo);
-    RHI_EXPORT void    DestroyDevice(Device* device);
-} // namespace RHI
+    RHI_EXPORT Device* createDevice(BackendType backend, const ApplicationInfo& appInfo);
+    RHI_EXPORT void    destroyDevice(Device* device);
+} // namespace neon::gpu

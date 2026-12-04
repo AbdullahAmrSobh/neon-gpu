@@ -7,7 +7,7 @@
     #define NOMINMAX
 #endif
 
-#include <RHI/RHI.h>
+#include <neon-gpu/neon-gpu.h>
 
 #include <TL/Allocator/Allocator.hpp>
 #include <TL/Assert.hpp>
@@ -28,7 +28,7 @@
 #include <mutex>
 #include <string>
 
-namespace RHI::D3D12
+namespace neon::gpu::d3d12
 {
     namespace Limits
     {
@@ -287,7 +287,7 @@ namespace RHI::D3D12
     };
 
     // Root state is tracked for the pass being recorded and, like WebGPU's, ends with it. Transfer commands keep none.
-    struct ICommandList : RHI::CommandList
+    struct ICommandList : gpu::CommandList
     {
         IDevice*                    device      = nullptr;
         ICommandPool*               pool        = nullptr;
@@ -303,7 +303,7 @@ namespace RHI::D3D12
     };
 
     // Each list owns an allocator: D3D12 allocators can't back two lists recording at once.
-    struct ICommandPool : RHI::CommandPool
+    struct ICommandPool : gpu::CommandPool
     {
         IDevice*                                                     device                = nullptr;
         D3D12_COMMAND_LIST_TYPE                                      type                  = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -363,7 +363,7 @@ namespace RHI::D3D12
         void _flush(IDevice* device, uint64_t timeline);
     };
 
-    struct IQueue : RHI::Queue
+    struct IQueue : gpu::Queue
     {
         IDevice*                m_device          = nullptr;
         ID3D12CommandQueue*     m_queue           = nullptr;
@@ -372,7 +372,7 @@ namespace RHI::D3D12
         D3D12_COMMAND_LIST_TYPE m_type            = D3D12_COMMAND_LIST_TYPE_DIRECT;
     };
 
-    struct IDevice : RHI::Device
+    struct IDevice : gpu::Device
     {
         DeviceFeatures      m_features         = {};
         DeviceLimits        m_limits           = {};
@@ -2080,7 +2080,7 @@ namespace RHI::D3D12
     inline static Image* createImage(IDevice* self, const ImageCreateInfo& createInfo)
     {
         auto* image = TL::constructFrom<IImage>(TL::Context::getDefaultAllocator());
-        const FormatInfo& formatInfo = GetFormatInfo(createInfo.format);
+        const FormatInfo& formatInfo = getFormatInfo(createInfo.format);
 
         TL::Flags<ImageAspect> aspects = ImageAspect::None;
         if (formatInfo.hasDepth) aspects |= ImageAspect::Depth;
@@ -3025,7 +3025,7 @@ namespace RHI::D3D12
             renderTarget.BeginningAccess.Type = _convertLoadOp(attachment.loadOp);
             if (renderTarget.BeginningAccess.Type == D3D12_RENDER_PASS_BEGINNING_ACCESS_TYPE_CLEAR)
             {
-                const FormatInfo& formatInfo = GetFormatInfo(view->format);
+                const FormatInfo& formatInfo = getFormatInfo(view->format);
                 D3D12_CLEAR_VALUE& clearValue = renderTarget.BeginningAccess.Clear.ClearValue;
                 clearValue.Format = _convertFormat(view->format);
                 for (int channel = 0; channel < 4; ++channel)
@@ -3585,4 +3585,4 @@ namespace RHI::D3D12
             self->commandList->ResolveQueryData(queryPool->queryHeap, queryPool->queryType, first, count, resource, dstOffset);
         }
     }
-} // namespace RHI::D3D12
+} // namespace neon::gpu::d3d12

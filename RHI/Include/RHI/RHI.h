@@ -564,6 +564,29 @@ namespace RHI
         MicromapSize,
     };
 
+
+    // https://docs.vulkan.org/refpages/latest/refpages/source/VkQueryPipelineStatisticFlagBits.html
+    // https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_query_data_pipeline_statistics
+    struct PipelineStatistics
+    {
+        uint64_t inputAssemblyVertices;
+        uint64_t inputAssemblyPrimitives;
+        uint64_t vertexShaderInvocations;
+        uint64_t geometryShaderInvocations;
+        uint64_t geometryShaderPrimitives;
+        uint64_t clippingInvocations;
+        uint64_t clippingPrimitives;
+        uint64_t fragmentShaderInvocations;
+        uint64_t tessellationControlShaderPatches;
+        uint64_t tessellationEvaluationShaderInvocations;
+        uint64_t computeShaderInvocations;
+        // DeviceFeatures::hasMeshShaderPipelineStatistics
+        uint64_t taskShaderInvocations;
+        uint64_t meshShaderInvocations;
+        // D3D12: meshShaderPipelineStats, pads to D3D12's layout
+        uint64_t reserved;
+    };
+
     // Swapchain
 
     enum class SwapchainAlphaMode : uint32_t
@@ -586,11 +609,14 @@ namespace RHI
 
     struct DeviceFeatures
     {
-        bool hasRaytracing     = false;
-        bool hasMeshShaders    = false;
-        bool hasPushBindGroups = false;
-        bool hasStorageImages  = false;
-        bool hasBindless       = false;
+        bool hasRaytracing                   = false;
+        bool hasMeshShaders                  = false;
+        bool hasPushBindGroups               = false;
+        bool hasStorageImages                = false;
+        bool hasBindless                     = false;
+        bool hasTimestampQueries             = false;
+        bool hasPipelineStatisticsQueries    = false;
+        bool hasMeshShaderPipelineStatistics = false;
     };
 
     struct DeviceLimits
@@ -603,6 +629,8 @@ namespace RHI
         uint32_t rayTracingShaderGroupHandleSize                = 0;
         uint32_t rayTracingShaderGroupHandleAlignment           = 0;
         uint32_t rayTracingShaderGroupBaseAlignment             = 0;
+        float    timestampPeriodNs                              = 0.0f;
+        uint32_t timestampValidBits                             = 0;
     };
 
     // Format
@@ -1478,6 +1506,13 @@ namespace RHI
         void BuildMicromaps(TL::Span<const MicromapBuildInfo> buildInfos);
         void WriteAccelerationStructuresSizes(TL::Span<const AccelerationStructure*> accelerationStructures, QueryPool* queryPool, uint32_t queryPoolOffset);
         void WriteMicromapsSizes(TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset);
+
+        // Query and timestamps
+        void ResetQueries(QueryPool* queryPool, uint32_t first, uint32_t count);
+        void WriteTimestamp(QueryPool* queryPool, uint32_t index);
+        void BeginQuery(QueryPool* queryPool, uint32_t index);
+        void EndQuery(QueryPool* queryPool, uint32_t index);
+        void ResolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset);
     };
 
     RHI_EXPORT const FormatInfo& GetFormatInfo(Format format);

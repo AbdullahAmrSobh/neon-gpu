@@ -846,7 +846,9 @@ namespace RHI::WebGPU
             case BindingType::RWStorageBufferDynamic:
                 entry.buffer.type = binding.type == BindingType::StorageBuffer || binding.type == BindingType::StorageBufferDynamic ? WGPUBufferBindingType_ReadOnlyStorage : WGPUBufferBindingType_Storage;
                 entry.buffer.hasDynamicOffset = binding.type == BindingType::StorageBufferDynamic || binding.type == BindingType::RWStorageBufferDynamic ? WGPU_TRUE : WGPU_FALSE;
-                entry.buffer.minBindingSize = binding.bufferStride;
+                // A storage buffer's bufferStride is its element stride (for D3D12 structured views), not a minimum
+                // size; 0 leaves the check to draw time so ranges shorter than one element still bind.
+                entry.buffer.minBindingSize = 0;
                 break;
             default: TL_UNREACHABLE();
             }
@@ -2220,6 +2222,26 @@ namespace RHI::WebGPU
     {
         TL_ASSERT(self->pass == PassType::Transfer && "WriteMicromapsSizes inside a render or compute pass");
         // Micromaps are not exposed by WebGPU.
+    }
+
+    inline static void cmdResetQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count)
+    {
+    }
+
+    inline static void cmdWriteTimestamp(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdBeginQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdEndQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdResolveQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    {
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////

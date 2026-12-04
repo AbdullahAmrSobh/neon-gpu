@@ -415,6 +415,7 @@ namespace RHI::Vulkan
     struct IQueryPool : QueryPool
     {
         VkQueryPool handle;
+        VkQueryType type;
     };
 
     struct IBuffer : Buffer
@@ -1508,7 +1509,7 @@ namespace RHI::Vulkan
                 .textureCompressionASTC_LDR = VK_FALSE,
                 .textureCompressionBC = VK_FALSE,
                 .occlusionQueryPrecise = VK_FALSE,
-                .pipelineStatisticsQuery = VK_FALSE,
+                .pipelineStatisticsQuery = VK_TRUE,
                 .vertexPipelineStoresAndAtomics = VK_FALSE,
                 .fragmentStoresAndAtomics = VK_FALSE,
                 .shaderTessellationAndGeometryPointSize = VK_FALSE,
@@ -1689,7 +1690,12 @@ namespace RHI::Vulkan
         device->m_limits.rayTracingShaderGroupHandleSize = rayTracingPipelineProperties.shaderGroupHandleSize;
         device->m_limits.rayTracingShaderGroupHandleAlignment = rayTracingPipelineProperties.shaderGroupHandleAlignment;
         device->m_limits.rayTracingShaderGroupBaseAlignment = rayTracingPipelineProperties.shaderGroupBaseAlignment;
+        device->m_limits.timestampPeriodNs = deviceProperties.properties.limits.timestampPeriod;
+        device->m_limits.timestampValidBits = queueFamilyProperties[graphicsQueueFamilyIndex].timestampValidBits;
 
+        device->m_features.hasTimestampQueries = queueFamilyProperties[graphicsQueueFamilyIndex].timestampValidBits != 0 && deviceProperties.properties.limits.timestampPeriod > 0.0f;
+        device->m_features.hasPipelineStatisticsQueries = features.features.pipelineStatisticsQuery == VK_TRUE;
+        device->m_features.hasMeshShaderPipelineStatistics = device->m_features.hasPipelineStatisticsQueries && enableMeshShaders && meshShaderFeatures.meshShaderQueries == VK_TRUE;
         device->m_features.hasRaytracing = enableRayTracing;
         device->m_features.hasMeshShaders = enableMeshShaders;
         device->m_features.hasPushBindGroups = enablePushDescriptors;
@@ -2928,10 +2934,13 @@ namespace RHI::Vulkan
                 | VK_QUERY_PIPELINE_STATISTIC_TESSELLATION_CONTROL_SHADER_PATCHES_BIT
                 | VK_QUERY_PIPELINE_STATISTIC_TESSELLATION_EVALUATION_SHADER_INVOCATIONS_BIT
                 | VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVOCATIONS_BIT;
+            if (self->m_features.hasMeshShaderPipelineStatistics)
+                queryPoolCI.pipelineStatistics |= VK_QUERY_PIPELINE_STATISTIC_TASK_SHADER_INVOCATIONS_BIT_EXT | VK_QUERY_PIPELINE_STATISTIC_MESH_SHADER_INVOCATIONS_BIT_EXT;
         }
         // clang-format on
 
         VK_CHECK(vkCreateQueryPool(self->m_device, &queryPoolCI, nullptr, &queryPool->handle));
+        queryPool->type = queryPoolCI.queryType;
         if (createInfo.name)
             self->_setDebugName(VK_OBJECT_TYPE_QUERY_POOL, (uint64_t)queryPool->handle, createInfo.name);
         return queryPool;
@@ -4882,6 +4891,50 @@ namespace RHI::Vulkan
             micromapHandles.push_back(vkMicromap->handle);
         }
         vkCmdWriteMicromapsPropertiesEXT(self->commandBuffer, (uint32_t)micromapHandles.size(), micromapHandles.data(), VK_QUERY_TYPE_MICROMAP_COMPACTED_SIZE_EXT, queryPool->handle, queryPoolOffset);
+    }
+
+    inline static void cmdResetQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count)
+    {
+        vkCmdResetQueryPool(self->commandBuffer, ((IQueryPool*)queryPool)->handle, first, count);
+    }
+
+    inline static void cmdWriteTimestamp(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+        vkCmdWriteTimestamp2(self->commandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, ((IQueryPool*)queryPool)->handle, index);
+    }
+
+    inline static void cmdBeginQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+        TL_ASSERT(((IQueryPool*)queryPool)->type == VK_QUERY_TYPE_PIPELINE_STATISTICS && "BeginQuery needs a pipeline statistics query pool");
+        vkCmdBeginQuery(self->commandBuffer, ((IQueryPool*)queryPool)->handle, index, 0);
+    }
+
+    inline static void cmdEndQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+        vkCmdEndQuery(self->commandBuffer, ((IQueryPool*)queryPool)->handle, index);
+    }
+
+    inline static void cmdResolveQueries(ICommandList* self, QueryPool* _queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    {
+        auto queryPool = (IQueryPool*)_queryPool;
+        uint64_t stride = queryPool->type == VK_QUERY_TYPE_PIPELINE_STATISTICS ? sizeof(PipelineStatistics) : sizeof(uint64_t);
+        vkCmdCopyQueryPoolResults(self->commandBuffer, queryPool->handle, first, count, ((IBuffer*)dst)->handle, dstOffset, stride, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+
+        VkMemoryBarrier2 toHost{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+            .pNext = nullptr,
+            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+            .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+        };
+        VkDependencyInfo dependencyInfo{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .pNext = nullptr,
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &toHost,
+        };
+        vkCmdPipelineBarrier2(self->commandBuffer, &dependencyInfo);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////

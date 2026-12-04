@@ -794,4 +794,34 @@ namespace RHI
         ::Impl::cmdWriteMicromapsSizes((::Impl::ICommandList*)this, micromaps, queryPool, queryPoolOffset);
     }
 
+    void CommandList::ResetQueries(QueryPool* queryPool, uint32_t first, uint32_t count)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::cmdResetQueries((::Impl::ICommandList*)this, queryPool, first, count);
+    }
+
+    void CommandList::WriteTimestamp(QueryPool* queryPool, uint32_t index)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::cmdWriteTimestamp((::Impl::ICommandList*)this, queryPool, index);
+    }
+
+    void CommandList::BeginQuery(QueryPool* queryPool, uint32_t index)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::cmdBeginQuery((::Impl::ICommandList*)this, queryPool, index);
+    }
+
+    void CommandList::EndQuery(QueryPool* queryPool, uint32_t index)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::cmdEndQuery((::Impl::ICommandList*)this, queryPool, index);
+    }
+
+    void CommandList::ResolveQueries(QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    {
+        ZoneScopedC(TracyZoneColor);
+        ::Impl::cmdResolveQueries((::Impl::ICommandList*)this, queryPool, first, count, dst, dstOffset);
+    }
+
 } // namespace RHI

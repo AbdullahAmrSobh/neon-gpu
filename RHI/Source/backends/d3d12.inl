@@ -188,7 +188,8 @@ namespace RHI::D3D12
     // Timestamp, statistics and occlusion queries use a query heap; acceleration-structure size queries land in a buffer.
     struct IQueryPool : QueryPool
     {
-        QueryType type = QueryType::Timestamp;
+        QueryType        type      = QueryType::Timestamp;
+        D3D12_QUERY_TYPE queryType = D3D12_QUERY_TYPE_TIMESTAMP; // query heap types only
         union
         {
             ID3D12QueryHeap* queryHeap = nullptr;
@@ -983,9 +984,11 @@ namespace RHI::D3D12
         D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5 = {};
         D3D12_FEATURE_DATA_D3D12_OPTIONS7 options7 = {};
+        D3D12_FEATURE_DATA_D3D12_OPTIONS9 options9 = {};
         device->m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
         device->m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5));
         device->m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &options7, sizeof(options7));
+        device->m_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS9, &options9, sizeof(options9));
 
         device->m_limits.minUniformBufferOffsetAlignment = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT;
         device->m_limits.minStorageBufferOffsetAlignment = D3D12_RAW_UAV_SRV_BYTE_ALIGNMENT;
@@ -1004,6 +1007,13 @@ namespace RHI::D3D12
         device->m_features.hasPushBindGroups = true;
         device->m_features.hasStorageImages = true;
         device->m_features.hasBindless = options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2;
+
+        UINT64 timestampFrequency = 0;
+        device->m_features.hasTimestampQueries = SUCCEEDED(device->m_queue[uint32_t(QueueType::Graphics)].m_queue->GetTimestampFrequency(&timestampFrequency)) && timestampFrequency != 0;
+        device->m_limits.timestampPeriodNs = timestampFrequency ? float(1.0e9 / double(timestampFrequency)) : 0.0f;
+        device->m_limits.timestampValidBits = 64;
+        device->m_features.hasPipelineStatisticsQueries = true;
+        device->m_features.hasMeshShaderPipelineStatistics = device->m_features.hasMeshShaders && options9.MeshShaderPipelineStatsSupported;
 
         char adapterName[128] = {};
         WideCharToMultiByte(CP_UTF8, 0, adapterDesc.Description, -1, adapterName, sizeof(adapterName) - 1, nullptr, nullptr);
@@ -1886,8 +1896,18 @@ namespace RHI::D3D12
         case QueryType::Occlusion:
             {
                 D3D12_QUERY_HEAP_DESC heapDesc{.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP, .Count = createInfo.count, .NodeMask = 0};
-                if (createInfo.type == QueryType::PipelineStatistics) heapDesc.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
-                if (createInfo.type == QueryType::Occlusion) heapDesc.Type = D3D12_QUERY_HEAP_TYPE_OCCLUSION;
+                if (createInfo.type == QueryType::PipelineStatistics)
+                {
+                    // STATISTICS1 adds the task and mesh shader counters PipelineStatistics carries.
+                    const bool withMeshShaders = self->m_features.hasMeshShaderPipelineStatistics;
+                    heapDesc.Type = withMeshShaders ? D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS1 : D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
+                    queryPool->queryType = withMeshShaders ? D3D12_QUERY_TYPE_PIPELINE_STATISTICS1 : D3D12_QUERY_TYPE_PIPELINE_STATISTICS;
+                }
+                if (createInfo.type == QueryType::Occlusion)
+                {
+                    heapDesc.Type = D3D12_QUERY_HEAP_TYPE_OCCLUSION;
+                    queryPool->queryType = D3D12_QUERY_TYPE_OCCLUSION;
+                }
                 D3D_CHECK(self->m_device->CreateQueryHeap(&heapDesc, IID_PPV_ARGS(&queryPool->queryHeap)));
                 _setName(queryPool->queryHeap, nullptr, createInfo.name);
                 break;
@@ -3520,5 +3540,49 @@ namespace RHI::D3D12
     inline static void cmdWriteMicromapsSizes(ICommandList* self, TL::Span<const Micromap*> micromaps, QueryPool* queryPool, uint32_t queryPoolOffset)
     {
         TL_UNREACHABLE_MSG("Micromaps are not supported by the D3D12 backend");
+    }
+
+    // Query heaps need no reset.
+    inline static void cmdResetQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count)
+    {
+        TL_ASSERT(_isQueryHeapType(((IQueryPool*)queryPool)->type) && "ResetQueries needs a timestamp, statistics or occlusion query pool");
+    }
+
+    inline static void cmdWriteTimestamp(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+        TL_ASSERT(self->type != D3D12_COMMAND_LIST_TYPE_COPY && ((IQueryPool*)queryPool)->type == QueryType::Timestamp && "WriteTimestamp needs a timestamp query pool on a graphics or compute list");
+        self->commandList->EndQuery(((IQueryPool*)queryPool)->queryHeap, D3D12_QUERY_TYPE_TIMESTAMP, index);
+    }
+
+    inline static void cmdBeginQuery(ICommandList* self, QueryPool* _queryPool, uint32_t index)
+    {
+        auto* queryPool = (IQueryPool*)_queryPool;
+        TL_ASSERT(self->pass == PassType::Transfer && self->type != D3D12_COMMAND_LIST_TYPE_COPY && queryPool->type == QueryType::PipelineStatistics && "BeginQuery inside a pass, on a copy list or on a non-statistics pool");
+        self->commandList->BeginQuery(queryPool->queryHeap, queryPool->queryType, index);
+    }
+
+    inline static void cmdEndQuery(ICommandList* self, QueryPool* _queryPool, uint32_t index)
+    {
+        auto* queryPool = (IQueryPool*)_queryPool;
+        TL_ASSERT(self->pass == PassType::Transfer && "EndQuery inside a pass");
+        self->commandList->EndQuery(queryPool->queryHeap, queryPool->queryType, index);
+    }
+
+    // Host-mapped buffers live in a write-back L0 custom heap the GPU can write, so the results resolve straight in.
+    inline static void cmdResolveQueries(ICommandList* self, QueryPool* _queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    {
+        auto* queryPool = (IQueryPool*)_queryPool;
+        TL_ASSERT(self->pass == PassType::Transfer && _isQueryHeapType(queryPool->type) && "ResolveQueries inside a pass or on a size query pool");
+        ID3D12Resource* resource = ((IBuffer*)dst)->resource;
+        if (queryPool->queryType == D3D12_QUERY_TYPE_PIPELINE_STATISTICS)
+        {
+            // Without the mesh shader counters a result is shorter than PipelineStatistics; resolve each at its stride.
+            for (uint32_t i = 0; i < count; i++)
+                self->commandList->ResolveQueryData(queryPool->queryHeap, queryPool->queryType, first + i, 1, resource, dstOffset + uint64_t(i) * sizeof(PipelineStatistics));
+        }
+        else
+        {
+            self->commandList->ResolveQueryData(queryPool->queryHeap, queryPool->queryType, first, count, resource, dstOffset);
+        }
     }
 } // namespace RHI::D3D12

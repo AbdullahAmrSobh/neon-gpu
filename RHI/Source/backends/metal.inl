@@ -2340,4 +2340,24 @@ namespace RHI::Metal
     {
         TL_UNREACHABLE_MSG("Micromaps are not supported by the Metal backend");
     }
+
+    inline static void cmdResetQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count)
+    {
+    }
+
+    inline static void cmdWriteTimestamp(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdBeginQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdEndQuery(ICommandList* self, QueryPool* queryPool, uint32_t index)
+    {
+    }
+
+    inline static void cmdResolveQueries(ICommandList* self, QueryPool* queryPool, uint32_t first, uint32_t count, Buffer* dst, uint64_t dstOffset)
+    {
+    }
 } // namespace RHI::Metal

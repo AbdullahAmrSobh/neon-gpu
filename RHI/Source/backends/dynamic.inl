@@ -141,6 +141,11 @@ namespace RHI::Dynamic
     define_rhi_pfn(cmdBuildMicromaps, void, CommandList*, TL::Span<const MicromapBuildInfo>);
     define_rhi_pfn(cmdWriteAccelerationStructuresSizes, void, CommandList*, TL::Span<const AccelerationStructure*>, QueryPool*, uint32_t);
     define_rhi_pfn(cmdWriteMicromapsSizes, void, CommandList*, TL::Span<const Micromap*>, QueryPool*, uint32_t);
+    define_rhi_pfn(cmdResetQueries, void, CommandList*, QueryPool*, uint32_t, uint32_t);
+    define_rhi_pfn(cmdWriteTimestamp, void, CommandList*, QueryPool*, uint32_t);
+    define_rhi_pfn(cmdBeginQuery, void, CommandList*, QueryPool*, uint32_t);
+    define_rhi_pfn(cmdEndQuery, void, CommandList*, QueryPool*, uint32_t);
+    define_rhi_pfn(cmdResolveQueries, void, CommandList*, QueryPool*, uint32_t, uint32_t, Buffer*, uint64_t);
 #undef define_rhi_pfn
 } // namespace RHI::Dynamic
 
@@ -263,6 +268,11 @@ namespace RHI::DynamicBinding
         Dynamic::cmdBuildMicromaps = [](CommandList* self, auto... args) { return cmdBuildMicromaps((ICommandList*)self, args...); };
         Dynamic::cmdWriteAccelerationStructuresSizes = [](CommandList* self, auto... args) { return cmdWriteAccelerationStructuresSizes((ICommandList*)self, args...); };
         Dynamic::cmdWriteMicromapsSizes = [](CommandList* self, auto... args) { return cmdWriteMicromapsSizes((ICommandList*)self, args...); };
+        Dynamic::cmdResetQueries = [](CommandList* self, auto... args) { return cmdResetQueries((ICommandList*)self, args...); };
+        Dynamic::cmdWriteTimestamp = [](CommandList* self, auto... args) { return cmdWriteTimestamp((ICommandList*)self, args...); };
+        Dynamic::cmdBeginQuery = [](CommandList* self, auto... args) { return cmdBeginQuery((ICommandList*)self, args...); };
+        Dynamic::cmdEndQuery = [](CommandList* self, auto... args) { return cmdEndQuery((ICommandList*)self, args...); };
+        Dynamic::cmdResolveQueries = [](CommandList* self, auto... args) { return cmdResolveQueries((ICommandList*)self, args...); };
         // clang-format on
     }
 } // namespace RHI::DynamicBinding

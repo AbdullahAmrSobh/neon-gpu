@@ -153,7 +153,7 @@ if(RHI_BACKEND_WEBGPU)
 	endif()
 endif()
 
-add_subdirectory(RHI)
+add_subdirectory(neon-gpu)
 if(EMSCRIPTEN AND RHI_BACKEND_WEBGPU AND RHI_BUILD_EXAMPLES)
     add_subdirectory(Examples/WebGPU)
 endif()
